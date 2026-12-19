@@ -1,6 +1,9 @@
-// Alex Premium 018 — pagamento online (InfinitePay) via Supabase Edge Function.
-// Deploy: nome "ap018-pay", com "Verify JWT" DESLIGADO (o webhook da InfinitePay não manda token).
-// Secrets: INFINITEPAY_HANDLE = sua InfiniteTag sem o "$"; SITE_URL = endereço público da loja.
+// Alex Premium 018 — pagamento online via Supabase Edge Function (SumUp ou InfinitePay).
+// Deploy: nome "ap018-pay", com "Verify JWT" DESLIGADO (os webhooks não mandam token).
+// Secrets (prefixo AP018_ porque o projeto Supabase é compartilhado com outro site):
+//   AP018_SUMUP_KEY = chave de API secreta da SumUp (sup_sk_...). Se existir, a SumUp é usada.
+//   AP018_SUMUP_MERCHANT = código do comerciante (padrão MJPYR75T).
+//   INFINITEPAY_HANDLE = InfiniteTag sem o "$" (alternativa, usada se não houver chave SumUp).
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem em toda Edge Function.
 
 const HANDLE = (Deno.env.get('INFINITEPAY_HANDLE') || '').replace(/^\$/, '').trim();
@@ -8,6 +11,10 @@ const SITE_URL = (Deno.env.get('SITE_URL') || 'https://alexpremium018.com.br/').
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('AP018_SERVICE_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const API = 'https://api.checkout.infinitepay.io';
+const SUMUP_KEY = (Deno.env.get('AP018_SUMUP_KEY') || '').trim();
+const SUMUP_MERCHANT = (Deno.env.get('AP018_SUMUP_MERCHANT') || 'MJPYR75T').trim();
+const SUMUP_API = 'https://api.sumup.com/v0.1';
+const PROVIDER = SUMUP_KEY ? 'sumup' : 'infinitepay';
 const ORDERS = 'ap018_orders';
 const SELF = `${SB_URL}/functions/v1/ap018-pay`;
 
@@ -90,6 +97,64 @@ async function check(orderId: string, transaction_nsu: string, slug: string) {
   return await r.json().catch(() => ({}));
 }
 
+/* ---------- SumUp (Hosted Checkout) ---------- */
+const sumup = (path: string, init: RequestInit = {}) =>
+  fetch(`${SUMUP_API}${path}`, { ...init, headers: { Authorization: `Bearer ${SUMUP_KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) } });
+
+async function createSumup(o: Order) {
+  const r = await sumup('/checkouts', {
+    method: 'POST',
+    body: JSON.stringify({
+      checkout_reference: `${o.id}-${Date.now().toString(36)}`,
+      amount: Math.round(orderTotal(o) * 100) / 100,
+      currency: 'BRL',
+      merchant_code: SUMUP_MERCHANT,
+      description: `Alex Premium 018 - pedido #${o.id}`,
+      redirect_url: `${SITE_URL}?pedido=${encodeURIComponent(o.id)}`,
+      return_url: `${SELF}?sumup=1`,
+      hosted_checkout: { enabled: true }
+    })
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.hosted_checkout_url || !/^https:\/\/[a-z0-9.-]*sumup\.com\//.test(d.hosted_checkout_url)) {
+    console.error('sumup_create', r.status, JSON.stringify(d).slice(0, 300));
+    throw new Error('gateway');
+  }
+  return { url: d.hosted_checkout_url as string, checkoutId: d.id as string };
+}
+
+// Consulta a SumUp (nunca confia só no navegador/webhook) e marca o pedido como Pago.
+async function confirmSumup(o: Order) {
+  const cid = o.pay?.checkoutId;
+  if (!cid || !SUMUP_KEY) return { ok: true, paid: false, order: pub(o) };
+  const r = await sumup(`/checkouts/${encodeURIComponent(cid)}`);
+  const c = await r.json().catch(() => ({}));
+  const tx = (c.transactions || []).find((t: any) => t.status === 'SUCCESSFUL') || {};
+  const paid = Number(c.amount ?? tx.amount ?? 0);
+  if (!(r.ok && c.status === 'PAID' && cents(paid) >= cents(orderTotal(o)))) {
+    console.log('sumup not paid', o.id, r.status, c.status);
+    return { ok: true, paid: false, order: pub(o) };
+  }
+  await markPaid(o, {
+    provider: 'sumup', checkoutId: cid, transaction_code: tx.transaction_code || '', method: (tx.payment_type || '').toLowerCase() === 'pix' ? 'pix' : 'credit_card',
+    installments: tx.installments_count || 1, paidAmount: paid, receipt: o.pay?.receipt || ''
+  });
+  return { ok: true, paid: true, order: pub(o) };
+}
+
+async function markPaid(o: Order, pay: Record<string, unknown>) {
+  const now = new Date().toISOString();
+  o.payStatus = 'paid';
+  o.pay = { ...(o.pay || {}), ...pay, paidAt: now };
+  if (o.status === 'Novo' || o.status === 'Aguardando' || o.status === 'Aguardando Pagamento') {
+    await deductStock(o);
+    o.status = 'Pago';
+    o.history = (o.history || []).concat({ status: 'Pago', at: now, by: 'pagamento online' });
+  }
+  if (!o.paidAt) o.paidAt = now;
+  await saveOrder(o);
+}
+
 async function deductStock(o: Order) {
   if (o.stockDeducted) return;
   const r = await sb('rpc/ap018_reserve_stock', {
@@ -103,6 +168,7 @@ async function confirm(orderId: string, tx: string, slug: string, receipt?: stri
   const o = await getOrder(orderId);
   if (!o) return { ok: false, error: 'not_found' };
   if (isPaid(o)) return { ok: true, paid: true, order: pub(o) };
+  if (o.pay?.provider === 'sumup') return await confirmSumup(o);
   if (!tx || !slug) return { ok: true, paid: false, order: pub(o) };
   const c = await check(orderId, tx, slug);
   const paidCents = Number(c.paid_amount ?? c.amount ?? 0);
@@ -110,20 +176,11 @@ async function confirm(orderId: string, tx: string, slug: string, receipt?: stri
     console.log('not paid', orderId, JSON.stringify(c).slice(0, 200));
     return { ok: true, paid: false, order: pub(o) };
   }
-  const now = new Date().toISOString();
-  o.payStatus = 'paid';
-  o.pay = {
-    ...(o.pay || {}), provider: 'infinitepay', transaction_nsu: tx, slug,
+  await markPaid(o, {
+    provider: 'infinitepay', transaction_nsu: tx, slug,
     method: c.capture_method || '', installments: c.installments || 1, paidAmount: paidCents / 100,
-    receipt: receipt && /^https:\/\//.test(receipt) ? receipt : (o.pay?.receipt || ''), paidAt: now
-  };
-  if (o.status === 'Novo' || o.status === 'Aguardando') {
-    await deductStock(o);
-    o.status = 'Pago';
-    o.history = (o.history || []).concat({ status: 'Pago', at: now, by: 'pagamento online' });
-  }
-  if (!o.paidAt) o.paidAt = now;
-  await saveOrder(o);
+    receipt: receipt && /^https:\/\//.test(receipt) ? receipt : (o.pay?.receipt || '')
+  });
   return { ok: true, paid: true, order: pub(o) };
 }
 
@@ -135,6 +192,18 @@ Deno.serve(async req => {
   const url = new URL(req.url);
   const body = await req.json().catch(() => ({}));
   try {
+    // Webhook da SumUp: {event_type, id}. Acha o pedido pela referência e confirma na API.
+    if (url.searchParams.get('sumup')) {
+      const cid = String(body.id || '');
+      if (cid && SUMUP_KEY) {
+        const r = await sumup(`/checkouts/${encodeURIComponent(cid)}`);
+        const c = await r.json().catch(() => ({}));
+        const oid = String(c.checkout_reference || '').replace(/-[a-z0-9]+$/, '');
+        const o = /^AP-\d{4,6}$/.test(oid) ? await getOrder(oid) : null;
+        if (o && !isPaid(o) && o.pay?.checkoutId === cid) await confirmSumup(o);
+      }
+      return json({ ok: true });
+    }
     // Webhook da InfinitePay (sem assinatura: só vale depois do payment_check)
     if (url.searchParams.get('hook')) {
       const id = body.order_nsu, tx = body.transaction_nsu || body.transaction_id, slug = body.invoice_slug || body.slug;
@@ -151,9 +220,13 @@ Deno.serve(async req => {
       if (o.status === 'Cancelado') return json({ error: 'cancelled' }, 409);
       if (orderTotal(o) < 1) return json({ error: 'amount' }, 400);
       const amount = cents(orderTotal(o));
-      if (o.pay?.url && o.pay?.amountCents === amount) return json({ url: o.pay.url });
-      const link = await createLink(o);
-      o.pay = { provider: 'infinitepay', url: link, amountCents: amount, createdAt: new Date().toISOString() };
+      // link da SumUp expira em 30 min; o da InfinitePay pode ser reaproveitado
+      const fresh = o.pay?.provider !== 'sumup' || Date.now() - new Date(o.pay?.createdAt || 0).getTime() < 25 * 60000;
+      if (o.pay?.url && o.pay?.amountCents === amount && o.pay?.provider === PROVIDER && fresh) return json({ url: o.pay.url });
+      let link: string, checkoutId = '';
+      if (PROVIDER === 'sumup') ({ url: link, checkoutId } = await createSumup(o));
+      else link = await createLink(o);
+      o.pay = { provider: PROVIDER, url: link, checkoutId, amountCents: amount, createdAt: new Date().toISOString() };
       o.payStatus = 'pending';
       await saveOrder(o);
       return json({ url: link });
