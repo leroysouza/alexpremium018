@@ -185,7 +185,7 @@ textarea.field { height: auto; padding: 10px 12px; }
 }
 .gold-text { background: linear-gradient(120deg, #F6DE8D, #D4AF37 50%, #A9831E); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .wordmark {
-  font-family: Montserrat, Inter, sans-serif; font-weight: 900; font-size: 15px; letter-spacing: .08em;
+  font-family: Montserrat, Inter, sans-serif; font-weight: 600; font-size: 15px; letter-spacing: .07em;
   background: linear-gradient(120deg, #F6DE8D, #D4AF37 55%, #B8912A); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .seal {
@@ -216,7 +216,7 @@ textarea.field { height: auto; padding: 10px 12px; }
   border: 1px solid rgba(212, 175, 55, .28);
   box-shadow: 0 30px 80px -40px rgba(212, 175, 55, .35), inset 0 1px 0 rgba(255, 255, 255, .05);
 }
-.hero-mark { position: absolute; right: -60px; bottom: -70px; width: 320px; opacity: .1; pointer-events: none; }
+.hero-mark { position: absolute; right: -50px; bottom: -40px; width: 340px; opacity: .1; pointer-events: none; }
 @media (min-width: 768px) { .hero-mark { width: 420px; right: -40px; bottom: -90px; opacity: .13; } }
 .btn-gold {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; font-weight: 800; color: #07090F;
@@ -296,10 +296,11 @@ textarea.field { height: auto; padding: 10px 12px; }
 .theme-dark .bg-white\/90 { background-color: rgba(7, 9, 15, .75); color: #fff; }
 .theme-dark .bg-gold\/5 { background-color: rgba(212, 175, 55, .06); }
 
-/* Logo no painel */
-.admin-logo { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background: #07090F; box-shadow: inset 0 0 0 1px rgba(212, 175, 55, .35); }
-.admin-logo img { width: 44px; height: 44px; }
-.admin-logo-sm { width: 42px; height: 42px; border-radius: 12px; }
-.admin-logo-sm img { width: 34px; height: 34px; }
+/* Logo oficial (brand/logo-original.png) */
+.wm-018 { font: 600 12px/1 Montserrat, Inter, sans-serif; letter-spacing: .08em; color: var(--gold); padding: 0 0 0 8px; margin-left: 2px; border-left: 1px solid rgba(212, 175, 55, .5); }
+.admin-logo { display: inline-flex; align-items: center; justify-content: center; padding: 18px 26px; border-radius: 18px; background: #10141A; }
+.admin-logo img { width: 180px; height: auto; }
+.admin-logo-sm { padding: 6px 9px; border-radius: 12px; }
+.admin-logo-sm img { width: 40px; height: auto; }
 #payOnlineOpt span { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; }
 .btn-gold.hidden, .btn-ghost.hidden, .btn-wa.hidden, .opt.hidden { display: none; }
