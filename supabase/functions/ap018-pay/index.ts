@@ -4,7 +4,7 @@
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem em toda Edge Function.
 
 const HANDLE = (Deno.env.get('INFINITEPAY_HANDLE') || '').replace(/^\$/, '').trim();
-const SITE_URL = (Deno.env.get('SITE_URL') || 'https://leroysouza.github.io/alexpremium018/').replace(/\/?$/, '/');
+const SITE_URL = (Deno.env.get('SITE_URL') || 'https://alexpremium018.com.br/').replace(/\/?$/, '/');
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SB_KEY = Deno.env.get('AP018_SERVICE_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const API = 'https://api.checkout.infinitepay.io';
