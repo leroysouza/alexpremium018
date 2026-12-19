@@ -8,7 +8,7 @@
   /* ================== CONFIGURAÇÃO ================== */
   const CONFIG = {
     STORE_NAME: 'Alex Premium 018',
-    INSTAGRAM: 'alexpremium018',
+    INSTAGRAM: 'alex_premium018',
     // CONFIGURAR: WhatsApp da loja (55 + DDD + número, somente dígitos)
     WHATSAPP: '5518991045869',
     // CONFIGURAR: senha do painel admin (modo 'local' e 'php'; no 'supabase' é a senha do usuário ADMIN_EMAIL)

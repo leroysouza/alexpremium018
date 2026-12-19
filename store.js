@@ -189,29 +189,38 @@
     });
   }
 
-  function mini(p, label) {
-    if (!p) return '<p class="text-sm text-slate-400">Em breve novidades por aqui.</p>';
-    const offer = U.isOffer(p);
-    const pct = offer ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
-    return `<button class="mini" data-open="${U.esc(p.id)}">
-      ${imgTag(p, '')}
-      <span class="min-w-0 flex-1">
-        <span class="block text-[11px] text-slate-400">${U.esc(label)}</span>
-        <span class="block text-sm font-semibold text-white clamp-2">${U.esc(p.name)}</span>
-        <span class="flex items-baseline gap-2 mt-1"><b class="text-lg font-extrabold gold-text">${U.money(p.price)}</b>${offer ? `<s class="text-xs text-slate-500">${U.money(p.oldPrice)}</s><span class="text-[11px] font-bold text-red-400">-${pct}%</span>` : ''}</span>
-      </span>
-    </button>`;
-  }
+  const realImg = p => p && /^https:\/\//.test(p.image || '');
+  const isCut = p => /\.png(\?|$)/i.test(p.image || '');
 
   function renderHomeExtras(live) {
     const offers = live.filter(U.isOffer).sort((a, b) => (1 - b.price / b.oldPrice) - (1 - a.price / a.oldPrice));
     const best = live.slice().sort((a, b) => (b.sold || 0) - (a.sold || 0));
-    $('#flashCard').innerHTML = mini(offers[0], 'Só hoje');
-    $('#bestCard').innerHTML = mini(best[0], `${best[0] && best[0].sold ? best[0].sold + ' vendidos' : 'Queridinho da loja'}`);
+    const pct = p => Math.round((1 - p.price / p.oldPrice) * 100);
+
+    // Hero: fotos reais (PNG sem fundo ficam "flutuando"); sem fotos, mostra a logo
+    const pics = best.filter(realImg).slice(0, 4);
+    const spots = [['8%', '6%', '44%'], ['50%', '0%', '46%'], ['2%', '52%', '42%'], ['54%', '50%', '40%']];
+    $('#heroArt').innerHTML = pics.length >= 2
+      ? pics.map((p, i) => `<span class="hx ${isCut(p) ? 'hx-cut' : ''}" style="left:${spots[i][0]};top:${spots[i][1]};width:${spots[i][2]};aspect-ratio:1">${imgTag(p, '')}</span>`).join('')
+      : '<span class="hx hx-logo"><img src="logo-full.png?v=3" alt=""></span>';
+
+    const fo = offers[0];
+    $('#flashCard').innerHTML = fo ? `<span class="chip-fire">🔥 ${pct(fo)}% OFF</span>${imgTag(fo, isCut(fo) ? 'cut' : '')}` : '';
+    const bo = best[0];
+    $('#bestCard').innerHTML = bo ? imgTag(bo, isCut(bo) ? 'cut' : '') : '';
+    $('#bestMeta').innerHTML = bo && bo.sold ? `<span class="text-gold">★</span> ${bo.sold} vendidos` : '';
+    $('#bestStock').classList.toggle('hidden', !bo);
+
+    const maxOff = offers.length ? pct(offers[0]) : 0;
+    $('#offerPill').textContent = maxOff ? `Até ${maxOff}% OFF` : 'Em breve';
     $$('#nichos [data-count]').forEach(el => {
-      const c = el.dataset.count;
-      const n = c === 'Ofertas' ? offers.length : live.filter(p => p.category === c).length;
+      const n = live.filter(p => p.category === el.dataset.count).length;
       el.textContent = n ? `${n} produto${n > 1 ? 's' : ''}` : 'Em breve';
+    });
+    $$('#nichos [data-art]').forEach(el => {
+      const c = el.dataset.art;
+      const pool = (c === 'Ofertas' ? offers : live.filter(p => p.category === c)).filter(realImg);
+      if (pool[0]) el.innerHTML = imgTag(pool[0], isCut(pool[0]) ? 'cut' : '');
     });
   }
 
@@ -795,6 +804,8 @@
     const pretty = d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d;
     $('#waTopNum').textContent = pretty;
     $('#waFooterNum').textContent = pretty;
+    $('#waFloatNum').textContent = pretty;
+    $('#waAccount').href = `${wa}?text=${encodeURIComponent('Olá! Quero ver meus pedidos na Alex Premium 018.')}`;
     $('#waTrack').href = `${wa}?text=${encodeURIComponent('Olá! Quero rastrear meu pedido #AP-')}`;
     tickTimer();
     setInterval(tickTimer, 1000);
