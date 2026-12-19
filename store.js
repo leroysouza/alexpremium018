@@ -5,7 +5,7 @@
   'use strict';
   const { CONFIG, DB, U } = window.AP;
 
-  const CATS = ['Todos', 'Favoritos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Moda & Estilo', 'Ofertas'];
+  const CATS = ['Todos', 'Favoritos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Perfumes Árabes', 'Acessórios', 'Moda & Estilo', 'Ofertas'];
   const CART_KEY = 'ap018_cart';
   const CUSTOMER_KEY = 'ap018_customer';
   const SEEN_KEY = 'ap018_seen';
@@ -62,7 +62,7 @@
     let list = S.products.slice();
     if (S.q) {
       const q = norm(S.q);
-      list = list.filter(p => norm([p.name, p.category, p.tag, p.description, (p.variations || []).join(' ')].join(' ')).includes(q));
+      list = list.filter(p => norm([p.name, p.brand, p.category, p.tag, p.description, (p.variations || []).join(' ')].join(' ')).includes(q));
     }
     if (S.cat === 'Favoritos') {
       list = list.filter(p => S.favs.includes(p.id));
@@ -234,6 +234,7 @@
     el.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
   }
 
+  const GRID_STEP = 48;
   function render() {
     const home = S.cat === 'Todos' && !S.q;
     $('#home').classList.toggle('hidden', !home);
@@ -246,7 +247,16 @@
     const list = filtered();
     $('#sectionTitle').textContent = S.q ? `Resultados para “${S.q}”` : (S.cat === 'Todos' ? 'Todos os produtos' : S.cat);
     $('#resultCount').textContent = `${list.length} produto${list.length !== 1 ? 's' : ''}`;
-    $('#grid').innerHTML = list.map(card).join('');
+    // Catálogo grande: mostra em blocos e carrega mais sob demanda.
+    const key = [S.cat, S.q, S.sort].join('|');
+    if (S.gridKey !== key) { S.gridKey = key; S.gridShown = GRID_STEP; }
+    const shown = list.slice(0, S.gridShown);
+    $('#grid').innerHTML = shown.map(card).join('');
+    const more = $('#gridMore');
+    if (more) {
+      more.classList.toggle('hidden', list.length <= shown.length);
+      more.textContent = `Carregar mais (${shown.length} de ${list.length})`;
+    }
     $('#empty').classList.toggle('hidden', list.length > 0);
     $('#emptyText').textContent = S.cat === 'Favoritos' ? 'Você ainda não favoritou nenhum produto. Toque no ♡ para salvar.' : 'Nenhum produto encontrado.';
     if (viewObserver) $$('#grid .card, #home .card[data-id]').forEach(el => viewObserver.observe(el));
@@ -1382,6 +1392,9 @@
       b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+
+    const moreBtn = $('#gridMore');
+    if (moreBtn) moreBtn.addEventListener('click', () => { S.gridShown = (S.gridShown || GRID_STEP) + GRID_STEP; render(); });
 
     document.addEventListener('click', e => {
       const open = e.target.closest('[data-open]');
