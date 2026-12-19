@@ -173,7 +173,7 @@
 
   /* ================== UTILITÁRIOS ================== */
   const U = {
-    CATEGORIES: ['Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Moda & Estilo'],
+    CATEGORIES: ['Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Perfumes Árabes', 'Acessórios', 'Moda & Estilo'],
     STATUSES: ['Novo', 'Aguardando Pagamento', 'Pago', 'Enviado', 'Cancelado'],
     money: v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
