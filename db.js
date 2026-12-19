@@ -137,7 +137,7 @@
 
   /* ================== UTILITÁRIOS ================== */
   const U = {
-    CATEGORIES: ['Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios'],
+    CATEGORIES: ['Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Moda & Estilo'],
     STATUSES: ['Novo', 'Aguardando Pagamento', 'Pago', 'Enviado', 'Cancelado'],
     money: v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
@@ -158,10 +158,10 @@
       return d;
     },
     placeholder(p) {
-      const icons = { 'Eletrônicos': '🎧', 'Casa & Utilidades': '🏠', 'Perfumaria': '🌸', 'Acessórios': '⌚' };
+      const icons = { 'Eletrônicos': '🎧', 'Casa & Utilidades': '🏠', 'Perfumaria': '🌸', 'Acessórios': '⌚', 'Moda & Estilo': '🕶️' };
       const icon = icons[p && p.category] || '✨';
       const name = String((p && p.name) || CONFIG.STORE_NAME).slice(0, 26).replace(/[<>&"']/g, '');
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F172A"/><stop offset="1" stop-color="#1E293B"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="255" r="125" fill="none" stroke="#D4AF37" stroke-width="3" opacity=".55"/><text x="300" y="298" font-size="120" text-anchor="middle">${icon}</text><text x="300" y="470" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#D4AF37" text-anchor="middle" letter-spacing="6">AP018</text><text x="300" y="515" font-family="Arial,sans-serif" font-size="24" fill="#CBD5E1" text-anchor="middle">${name}</text></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#121826"/><stop offset="1" stop-color="#07090F"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="255" r="125" fill="none" stroke="#D4AF37" stroke-width="3" opacity=".55"/><text x="300" y="298" font-size="120" text-anchor="middle">${icon}</text><text x="300" y="470" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#D4AF37" text-anchor="middle" letter-spacing="6">AP018</text><text x="300" y="515" font-family="Arial,sans-serif" font-size="24" fill="#CBD5E1" text-anchor="middle">${name}</text></svg>`;
       return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     },
     img: p => (p && p.image) || U.placeholder(p),

@@ -5,7 +5,7 @@
   'use strict';
   const { CONFIG, DB, U } = window.AP;
 
-  const CATS = ['Todos', 'Favoritos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Ofertas'];
+  const CATS = ['Todos', 'Favoritos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Moda & Estilo', 'Ofertas'];
   const CART_KEY = 'ap018_cart';
   const CUSTOMER_KEY = 'ap018_customer';
   const SEEN_KEY = 'ap018_seen';
@@ -189,11 +189,48 @@
     });
   }
 
+  function mini(p, label) {
+    if (!p) return '<p class="text-sm text-slate-400">Em breve novidades por aqui.</p>';
+    const offer = U.isOffer(p);
+    const pct = offer ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
+    return `<button class="mini" data-open="${U.esc(p.id)}">
+      ${imgTag(p, '')}
+      <span class="min-w-0 flex-1">
+        <span class="block text-[11px] text-slate-400">${U.esc(label)}</span>
+        <span class="block text-sm font-semibold text-white clamp-2">${U.esc(p.name)}</span>
+        <span class="flex items-baseline gap-2 mt-1"><b class="text-lg font-extrabold gold-text">${U.money(p.price)}</b>${offer ? `<s class="text-xs text-slate-500">${U.money(p.oldPrice)}</s><span class="text-[11px] font-bold text-red-400">-${pct}%</span>` : ''}</span>
+      </span>
+    </button>`;
+  }
+
+  function renderHomeExtras(live) {
+    const offers = live.filter(U.isOffer).sort((a, b) => (1 - b.price / b.oldPrice) - (1 - a.price / a.oldPrice));
+    const best = live.slice().sort((a, b) => (b.sold || 0) - (a.sold || 0));
+    $('#flashCard').innerHTML = mini(offers[0], 'Só hoje');
+    $('#bestCard').innerHTML = mini(best[0], `${best[0] && best[0].sold ? best[0].sold + ' vendidos' : 'Queridinho da loja'}`);
+    $$('#nichos [data-count]').forEach(el => {
+      const c = el.dataset.count;
+      const n = c === 'Ofertas' ? offers.length : live.filter(p => p.category === c).length;
+      el.textContent = n ? `${n} produto${n > 1 ? 's' : ''}` : 'Em breve';
+    });
+  }
+
+  function tickTimer() {
+    const el = $('#flashTimer');
+    if (!el) return;
+    const now = new Date();
+    const end = new Date(now); end.setHours(24, 0, 0, 0);
+    const s = Math.max(0, Math.floor((end - now) / 1000));
+    const pad = n => String(n).padStart(2, '0');
+    el.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  }
+
   function render() {
     const home = S.cat === 'Todos' && !S.q;
     $('#home').classList.toggle('hidden', !home);
     if (home) {
       const live = S.products.filter(p => p.stock > 0);
+      renderHomeExtras(live);
       rail($('#railBest'), '🔥 Mais vendidos', live.slice().sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 8), 'Mais Vendidos');
       rail($('#railOffers'), '🏷️ Ofertas', live.filter(U.isOffer).sort((a, b) => (1 - b.price / b.oldPrice) - (1 - a.price / a.oldPrice)).slice(0, 8), 'Ofertas');
     }
@@ -640,6 +677,19 @@
         return;
       }
 
+      const sg = e.target.closest('[data-sort-go]');
+      if (sg) {
+        S.cat = 'Todos'; S.q = ''; S.sort = sg.dataset.sortGo; $('#search').value = ''; $('#sortSel').value = S.sort;
+        renderCats(); render();
+        $('#catalogo').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+
+      if (e.target.closest('[data-cat-home]') && (S.cat !== 'Todos' || S.q)) {
+        S.cat = 'Todos'; S.q = ''; $('#search').value = '';
+        renderCats(); render();
+      }
+
       const sh = e.target.closest('[data-share]');
       if (sh) return shareProduct(sh.dataset.share);
 
@@ -684,6 +734,14 @@
     const wa = `https://wa.me/${CONFIG.WHATSAPP}`;
     $('#waFloat').href = wa;
     $('#waFooter').href = wa;
+    $('#waTop').href = wa;
+    const d = String(CONFIG.WHATSAPP).replace(/^55/, '');
+    const pretty = d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d;
+    $('#waTopNum').textContent = pretty;
+    $('#waFooterNum').textContent = pretty;
+    $('#waTrack').href = `${wa}?text=${encodeURIComponent('Olá! Quero rastrear meu pedido #AP-')}`;
+    tickTimer();
+    setInterval(tickTimer, 1000);
     const ig = `https://instagram.com/${CONFIG.INSTAGRAM}`;
     $('#igLink').href = ig;
     $('#igHeader').href = ig;

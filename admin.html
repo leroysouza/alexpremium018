@@ -7,12 +7,12 @@
   <title>Painel | Alex Premium 018</title>
   <meta name="theme-color" content="#0F172A">
   <link rel="manifest" href="admin.webmanifest">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="icon" href="icon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png?v=2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Montserrat:wght@800;900&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -25,7 +25,7 @@
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body class="bg-bg text-ink font-sans antialiased">
 
@@ -33,7 +33,7 @@
   <section id="loginView" class="min-h-screen flex items-center justify-center p-4">
     <form id="loginForm" class="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
       <div class="text-center space-y-2">
-        <span class="monogram">AP<span class="text-gold">018</span></span>
+        <span class="admin-logo"><img src="logo.svg?v=1" alt="Alex Premium 018" width="44" height="44"></span>
         <h1 class="text-xl font-extrabold">Painel de Gerenciamento</h1>
         <p class="text-sm text-slate-500">Acesso restrito</p>
       </div>
@@ -51,7 +51,7 @@
   <div id="appView" class="hidden min-h-screen">
     <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
       <div class="max-w-7xl mx-auto px-4 h-16 flex items-center gap-3">
-        <span class="monogram">AP<span class="text-gold">018</span></span>
+        <span class="admin-logo admin-logo-sm"><img src="logo.svg?v=1" alt="Alex Premium 018" width="36" height="36"></span>
         <div class="hidden sm:block">
           <p class="font-extrabold leading-tight">Painel</p>
           <p class="text-xs text-slate-500">Backend: <span id="backendName" class="font-semibold"></span></p>
@@ -293,7 +293,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=4"></script>
+  <script src="db.js?v=5"></script>
   <script src="admin.js?v=6"></script>
   <script src="marketplace.js?v=4"></script>
 </body>
