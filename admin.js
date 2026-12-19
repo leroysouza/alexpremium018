@@ -480,6 +480,7 @@
     el.cost.value = p && p.cost ? String(p.cost).replace('.', ',') : '';
     el.stock.value = p ? p.stock : 0;
     el.variations.value = (p?.variations || []).join(', ');
+    el.sizes.value = (p?.sizes || []).join(', ');
     el.image.value = p?.image || '';
     el.images.value = (p?.images || []).join('\n');
     el.description.value = p?.description || '';
@@ -529,6 +530,7 @@
       tag: el.tag.value.trim(),
       stock: Math.max(0, parseInt(el.stock.value, 10) || 0),
       variations: el.variations.value.split(',').map(s => s.trim()).filter(Boolean),
+      sizes: el.sizes.value.split(',').map(s => s.trim()).filter(Boolean),
       images: el.images.value.split('\n').map(s => s.trim()).filter(Boolean),
       description: el.description.value.trim(),
       active: el.active.checked,
@@ -651,7 +653,7 @@
   }
 
   /* ================== BACKUP ================== */
-  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'active', 'bestSeller', 'image', 'images', 'description', 'createdAt'];
+  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'sizes', 'active', 'bestSeller', 'image', 'images', 'description', 'createdAt'];
   const OCOLS = ['id', 'createdAt', 'status', 'customer', 'phone', 'payment', 'delivery', 'cep', 'address', 'items', 'subtotal', 'coupon', 'discount', 'total', 'note', 'tracking', 'adminNote', 'stockDeducted'];
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
@@ -665,7 +667,7 @@
       if (kind === 'json') {
         U.download(`ap018-backup-${stamp()}.json`, JSON.stringify(await DB.exportAll(), null, 2));
       } else if (kind === 'products') {
-        const rows = S.products.map(p => ({ ...p, variations: (p.variations || []).join('|'), images: (p.images || []).join('|') }));
+        const rows = S.products.map(p => ({ ...p, variations: (p.variations || []).join('|'), sizes: (p.sizes || []).join('|'), images: (p.images || []).join('|') }));
         U.download(`ap018-produtos-${stamp()}.csv`, U.toCSV(rows, PCOLS), 'text/csv');
       } else {
         const rows = S.orders.map(o => ({
@@ -707,6 +709,7 @@
           stock: parseInt(r.stock, 10) || 0,
           sold: parseInt(r.sold, 10) || existing?.sold || 0,
           variations: String(r.variations || '').split(/[|,]/).map(s => s.trim()).filter(Boolean),
+          sizes: String(r.sizes || '').split(/[|,]/).map(s => s.trim()).filter(Boolean),
           active: r.active === undefined || r.active === '' ? true : bool(r.active),
           bestSeller: bool(r.bestSeller),
           image: r.image || '',
