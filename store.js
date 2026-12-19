@@ -446,6 +446,8 @@
     const specs = specList(p);
     const chart = sizes.length ? sizeChart(p) : null;
     const nFree = freeParcels(p.price);
+    const nMax = maxParcels(p.price);
+    const cardTxt = nFree > 1 ? `em até ${nFree}x de ${U.money(p.price / nFree)} sem juros` : `à vista no cartão${nMax > 1 ? ` ou em até ${nMax}x com acréscimo` : ''}`;
     const pix = pixPrice(p.price);
     const main = imgs[P.img] || U.placeholder(p);
     const url = pdpUrl(p.id);
@@ -537,9 +539,9 @@
           <div class="pdp-box mt-5">
             ${offer ? `<p class="text-sm text-slate-500 line-through">${U.money(p.oldPrice)}</p>` : ''}
             ${CONFIG.PIX_DISCOUNT ? `<p class="text-[28px] leading-none font-extrabold text-white mt-1">${U.money(pix)} <span class="text-sm font-semibold text-slate-300">no Pix</span></p>
-            <p class="text-xs text-slate-400 mt-1.5">ou ${U.money(p.price)} em até ${nFree}x de ${U.money(p.price / nFree)} sem juros</p>`
+            <p class="text-xs text-slate-400 mt-1.5">ou ${U.money(p.price)} ${cardTxt}</p>`
             : `<p class="text-[28px] leading-none font-extrabold text-white mt-1">${U.money(p.price)}</p>
-            <p class="text-xs text-slate-400 mt-1.5">em até ${nFree}x de ${U.money(p.price / nFree)} sem juros</p>`}
+            <p class="text-xs text-slate-400 mt-1.5">${cardTxt}</p>`}
             <button class="pdp-link text-sm" data-pdp-parcels>Ver mais opções de parcelamento</button>
             ${low ? `<p class="text-xs font-semibold text-[#FF8A3D] mt-3">🔥 Restam só ${p.stock} unidade${p.stock > 1 ? 's' : ''}</p>` : ''}
 
@@ -748,8 +750,8 @@
   function parcelsHtml(v) {
     const max = maxParcels(v), free = freeParcels(v);
     let rows = `<tr><td>Pix</td><td colspan="2"><b class="text-[#4ADE80]">${U.money(pixPrice(v))}</b>${CONFIG.PIX_DISCOUNT ? ` (${CONFIG.PIX_DISCOUNT}% off)` : ''}</td></tr>`;
-    for (let n = 1; n <= max; n++) rows += `<tr><td>${n}x</td><td>${n <= free ? U.money(v / n) : '—'}</td><td>${n <= free ? 'sem juros' : 'com acréscimo da operadora'}</td></tr>`;
-    return `<table class="pdp-table"><tbody>${rows}</tbody></table><p class="text-xs text-slate-500 mt-3">Acima de ${free}x o valor de cada parcela é informado no fechamento do pedido.</p>`;
+    for (let n = 1; n <= max; n++) rows += `<tr><td>${n}x</td><td>${n <= free ? U.money(v / n) : '—'}</td><td>${n === 1 ? 'à vista' : n <= free ? 'sem juros' : 'com acréscimo da operadora'}</td></tr>`;
+    return `<table class="pdp-table"><tbody>${rows}</tbody></table><p class="text-xs text-slate-500 mt-3">${free > 1 ? `Acima de ${free}x` : 'No parcelado'} o acréscimo da operadora é informado no fechamento do pedido.</p>`;
   }
 
   async function submitReview(f, type) {

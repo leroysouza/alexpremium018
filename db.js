@@ -34,7 +34,7 @@
     // CONFIGURAR: desconto no Pix (%), parcelas no cartão (máximo e quantas sem juros) e parcela mínima
     PIX_DISCOUNT: 5,
     CARD_MAX: 12,
-    CARD_FREE: 3,
+    CARD_FREE: 1,
     CARD_MIN_PARCEL: 10,
     // CONFIGURAR: endereço de saída das rotas de entrega (também editável na tela "Nova rota")
     STORE_ADDRESS: 'Rua Victório Mazzini, 600 - Araçatuba/SP, 16012-710',
