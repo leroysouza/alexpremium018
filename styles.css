@@ -411,3 +411,15 @@ textarea.field { height: auto; padding: 10px 12px; }
 @media (min-width: 768px) { .hero h1 { font-size: 40px; } }
 .hero h1, .hero p { max-width: 440px; }
 @media (max-width: 639px) { .promo-img { width: 84px; height: 84px; } #bestBox .promo-img { bottom: 14px; } }
+
+/* Letreiro do topo */
+.marquee { overflow: hidden; height: 34px; display: flex; align-items: center; background: linear-gradient(90deg, #0B0F17, #15120A 50%, #0B0F17); border-bottom: 1px solid rgba(212, 175, 55, .22); color: #E7D9A8; }
+.mq-track { display: flex; width: max-content; animation: mq 38s linear infinite; }
+.marquee:hover .mq-track { animation-play-state: paused; }
+.mq-group { display: flex; flex-shrink: 0; }
+.mq-item { display: inline-flex; align-items: center; gap: 8px; padding: 0 30px; font-size: 13px; font-weight: 600; white-space: nowrap; color: #E7D9A8; }
+.mq-item + .mq-item { border-left: 1px solid rgba(212, 175, 55, .18); }
+a.mq-item:hover { color: #F3DF8E; }
+.mq-item .wa-num { color: var(--gold); }
+@keyframes mq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .mq-track { animation: none !important; } }

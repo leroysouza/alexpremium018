@@ -805,11 +805,14 @@
     $('#waTopNum').textContent = pretty;
     $('#waFooterNum').textContent = pretty;
     $('#waFloatNum').textContent = pretty;
+    $$('.wa-num').forEach(e => { e.textContent = pretty; });
+    $$('.wa-link').forEach(e => { e.href = wa; });
     $('#waAccount').href = `${wa}?text=${encodeURIComponent('Olá! Quero ver meus pedidos na Alex Premium 018.')}`;
     $('#waTrack').href = `${wa}?text=${encodeURIComponent('Olá! Quero rastrear meu pedido #AP-')}`;
     tickTimer();
     setInterval(tickTimer, 1000);
     const ig = `https://instagram.com/${CONFIG.INSTAGRAM}`;
+    $$('.ig-link').forEach(e => { e.href = ig; });
     $('#igLink').href = ig;
     $('#igHeader').href = ig;
     $('#successIg').href = ig;
