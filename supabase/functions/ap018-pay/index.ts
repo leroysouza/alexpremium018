@@ -6,7 +6,7 @@
 const HANDLE = (Deno.env.get('INFINITEPAY_HANDLE') || '').replace(/^\$/, '').trim();
 const SITE_URL = (Deno.env.get('SITE_URL') || 'https://leroysouza.github.io/alexpremium018/').replace(/\/?$/, '/');
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
-const SB_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const SB_KEY = Deno.env.get('AP018_SERVICE_KEY') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const API = 'https://api.checkout.infinitepay.io';
 const ORDERS = 'ap018_orders';
 const SELF = `${SB_URL}/functions/v1/ap018-pay`;
@@ -22,14 +22,15 @@ const json = (body: unknown, status = 200) =>
 const sb = (path: string, init: RequestInit = {}) =>
   fetch(`${SB_URL}/rest/v1/${path}`, {
     ...init,
-    headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) }
+    // chaves novas (sb_secret_...) vão só no apikey; as antigas (JWT) também no Authorization
+    headers: { apikey: SB_KEY, ...(SB_KEY.split('.').length === 3 ? { Authorization: `Bearer ${SB_KEY}` } : {}), 'Content-Type': 'application/json', ...(init.headers || {}) }
   });
 
 type Order = Record<string, any>;
 
 async function getOrder(id: string): Promise<Order | null> {
   const r = await sb(`${ORDERS}?id=eq.${encodeURIComponent(id)}&select=data`);
-  if (!r.ok) throw new Error('db_read');
+  if (!r.ok) { console.error('db_read', r.status, (await r.text()).slice(0, 200)); throw new Error('db_read'); }
   const rows = await r.json();
   return rows[0]?.data || null;
 }
@@ -38,7 +39,7 @@ async function saveOrder(o: Order) {
     method: 'PATCH', headers: { Prefer: 'return=minimal' },
     body: JSON.stringify({ data: o, updated_at: new Date().toISOString() })
   });
-  if (!r.ok) throw new Error('db_write');
+  if (!r.ok) { console.error('db_write', r.status, (await r.text()).slice(0, 200)); throw new Error('db_write'); }
 }
 
 const cents = (v: number) => Math.round(Number(v || 0) * 100);
@@ -164,6 +165,7 @@ Deno.serve(async req => {
     return json({ error: 'action' }, 400);
   } catch (e) {
     console.error(e);
-    return json({ error: (e as Error).message === 'no_handle' ? 'not_configured' : 'server' }, 500);
+    const m = (e as Error).message;
+    return json({ error: m === 'no_handle' ? 'not_configured' : ['db_read', 'db_write', 'gateway'].includes(m) ? m : 'server' }, 500);
   }
 });
