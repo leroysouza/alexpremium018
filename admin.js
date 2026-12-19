@@ -111,8 +111,8 @@
 
   async function refresh(silent) {
     try {
-      const [products, orders, events, coupons, reviews] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => [])]);
-      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons; S.reviews = reviews;
+      const [products, orders, events, coupons, reviews, couriers, routes] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => []), DB.getCouriers().catch(() => []), DB.getRoutes().catch(() => [])]);
+      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons; S.reviews = reviews; S.couriers = couriers; S.routes = routes;
       const pend = reviews.filter(r => !r.approved).length;
       $('#revBadge').textContent = pend;
       $('#revBadge').classList.toggle('hidden', !pend);
@@ -129,12 +129,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'routes', 'couriers', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render(), routes: () => window.APRoutes && window.APRoutes.render(), couriers: () => window.APRoutes && window.APRoutes.renderCouriers() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
@@ -268,6 +268,7 @@
       </div>
       <p class="text-sm font-semibold truncate">${U.esc(o.customer?.name)}</p>
       <p class="text-xs text-slate-500 clamp-2">${o.items.map(i => `${i.qty}x ${U.esc(i.name)}`).join(', ')}</p>
+      ${o.deliveryStatus || o.period ? `<p class="text-[11px] ${o.deliveryStatus === 'Entregue' ? 'text-green-700' : o.deliveryStatus ? 'text-red-600' : 'text-slate-500'}">${o.deliveryStatus ? (o.deliveryStatus === 'Entregue' ? '✅ ' : '⚠️ ') + U.esc(o.deliveryStatus) : '🕒 ' + U.esc(o.period)}</p>` : ''}
       <div class="flex items-center justify-between">
         <span class="font-extrabold">${U.money(tot(o))}${o.coupon ? ` <span class="st st-Pago">${U.esc(o.coupon)}</span>` : ''}${o.payStatus === 'paid' ? ' <span class="st st-Pago" title="Pago online">💳 online</span>' : ''}</span>
         <span class="text-[11px] text-slate-500">${U.esc(o.payment)} · ${U.esc(o.delivery)}</span>
@@ -386,6 +387,8 @@
         <div><p class="label">Cliente</p><p class="font-semibold">${U.esc(o.customer?.name)}</p></div>
         <div><p class="label">Pagamento / Entrega</p><p class="font-semibold">${U.esc(o.payment)} · ${U.esc(o.delivery)}</p></div>
         ${o.address ? `<div class="col-span-2"><p class="label">Endereço</p><p>${U.esc(o.address)}${o.cep ? ' · CEP ' + U.esc(o.cep) : ''}</p></div>` : ''}
+        ${o.period ? `<div><p class="label">Período preferido</p><p>🕒 ${U.esc(o.period)}</p></div>` : ''}
+        ${o.deliveryStatus ? `<div><p class="label">Entrega</p><p class="font-semibold ${o.deliveryStatus === 'Entregue' ? 'text-green-700' : 'text-red-600'}">${o.deliveryStatus === 'Entregue' ? '✅' : '⚠️'} ${U.esc(o.deliveryStatus)}${o.deliveredBy ? ' · ' + U.esc(o.deliveredBy) : ''}${o.deliveredAt ? ' · ' + new Date(o.deliveredAt).toLocaleString('pt-BR') : ''}</p>${o.collected ? `<p class="text-xs">Recebido pelo entregador: ${U.money(o.collected)}${o.collectedVia ? ' (' + U.esc(o.collectedVia) + ')' : ''}</p>` : ''}${o.deliveryNote ? `<p class="text-xs">${U.esc(o.deliveryNote)}</p>` : ''}</div>` : ''}
         ${o.note ? `<div class="col-span-2"><p class="label">Observação do cliente</p><p>${U.esc(o.note)}</p></div>` : ''}
       </div>
       <div class="mt-4 rounded-xl border border-slate-200 divide-y divide-slate-100">
@@ -961,7 +964,7 @@
     });
   }
 
-  window.APAdmin = { state: S, refresh, toast, handleError, saveProductSafe, imgTag };
+  window.APAdmin = { state: S, refresh, toast, handleError, saveProductSafe, imgTag, openOrder };
   bind();
   if (DB.isAuthed()) start();
   else $('#loginPass').focus();

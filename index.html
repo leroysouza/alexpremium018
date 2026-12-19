@@ -306,6 +306,8 @@
               <div class="col-span-4"><label class="label" for="fComplement">Complemento</label><input id="fComplement" name="complement" class="field" placeholder="Apto, bloco, referência"></div>
               <div class="col-span-3"><label class="label" for="fDistrict">Bairro *</label><input id="fDistrict" name="district" class="field"></div>
               <div class="col-span-3"><label class="label" for="fCity">Cidade/UF *</label><input id="fCity" name="city" class="field" autocomplete="address-level2"></div>
+              <div id="periodWrap" class="col-span-6"><label class="label" for="fPeriod">Melhor período para receber</label>
+                <select id="fPeriod" name="period" class="field"><option value="">Qualquer horário</option><option>Manhã</option><option>Tarde</option><option>Noite</option><option>Horário comercial</option></select></div>
             </div>
             <div>
               <label class="label" for="fNote">Observação</label>
@@ -367,7 +369,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=9"></script>
-  <script src="store.js?v=11"></script>
+  <script src="db.js?v=10"></script>
+  <script src="store.js?v=12"></script>
 </body>
 </html>

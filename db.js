@@ -36,6 +36,8 @@
     CARD_MAX: 12,
     CARD_FREE: 3,
     CARD_MIN_PARCEL: 10,
+    // CONFIGURAR: endereço de saída das rotas de entrega (também editável na tela "Nova rota")
+    STORE_ADDRESS: '',
     // CONFIGURAR: frete. Preço null = combinado no WhatsApp. Prazos em dias úteis [mín, máx] (estimativa)
     SHIPPING: {
       LOCAL_CEPS: [[16000000, 16999999], [19000000, 19999999]], // Região 018 (Araçatuba, Pres. Prudente e região)
@@ -112,10 +114,12 @@
     events: 'ap018_events',
     coupons: 'ap018_coupons',
     reviews: 'ap018_reviews',
+    couriers: 'ap018_couriers',
+    routes: 'ap018_routes',
     seeded: 'ap018_seeded_v1',
     session: 'ap018_admin_session'
   };
-  const TABLES = ['products', 'orders', 'events', 'coupons', 'reviews'];
+  const TABLES = ['products', 'orders', 'events', 'coupons', 'reviews', 'couriers', 'routes'];
   const MAX_EVENTS = 5000;
 
   /* ================== PRODUTOS DEMO ================== */
@@ -288,7 +292,44 @@
     async replace(t, rows) { this._w(t, rows); },
     async reserve(items) { return applyStock(this, items, -1); },
     async checkCoupon(code) { return this._r('coupons').find(c => c.id === code && c.active !== false) || null; },
-    async login(pw) { return pw === CONFIG.ADMIN_PASSWORD ? { token: 'local', exp: Date.now() + 12 * 3600 * 1000 } : null; }
+    async login(pw) { return pw === CONFIG.ADMIN_PASSWORD ? { token: 'local', exp: Date.now() + 12 * 3600 * 1000 } : null; },
+    // Emulação do app do entregador no modo demo (no Supabase isso roda nas funções SQL)
+    async rpc(fn, args) {
+      const auth = () => {
+        const d = U.digits(args.phone).slice(-11);
+        const c = this._r('couriers').find(x => U.digits(x.phone).slice(-11) === d && x.active !== false);
+        return c && c.pinHash === 'local:' + args.pin ? c : null;
+      };
+      if (fn === 'courier_set_pin') { const all = this._r('couriers'); const c = all.find(x => x.id === args.cid); if (c) { c.pinHash = 'local:' + args.pin; this._w('couriers', all); } return null; }
+      const c = auth();
+      if (!c) return { error: 'login_invalido' };
+      const routes = this._r('routes');
+      if (fn === 'courier_routes') return { courier: { id: c.id, name: c.name }, routes: routes.filter(r => r.courierId === c.id && r.status !== 'Cancelada') };
+      if (fn === 'courier_update') {
+        const r = routes.find(x => x.id === args.rid && x.courierId === c.id);
+        if (!r) throw new Error('rota_nao_encontrada');
+        const now = nowISO();
+        if (args.act === 'start') Object.assign(r, { status: 'Em rota', startedAt: r.startedAt || now });
+        else if (args.act === 'finish') Object.assign(r, { status: 'Concluída', finishedAt: now });
+        else {
+          const st = Object.assign(r.stops[args.idx], { status: args.payload.status, note: args.payload.note || '', collected: Number(args.payload.collected) || 0, collectedVia: args.payload.collectedVia || '', at: now });
+          if (r.status === 'Planejada') Object.assign(r, { status: 'Em rota', startedAt: now });
+          const orders = this._r('orders'); const o = orders.find(x => x.id === st.orderId);
+          if (o) {
+            if (st.status === 'Entregue') {
+              if (!o.stockDeducted && o.status !== 'Cancelado') { await applyStock(this, o.items, -1); o.stockDeducted = true; }
+              Object.assign(o, { deliveryStatus: 'Entregue', deliveredAt: now, deliveredBy: c.name, collected: st.collected, collectedVia: st.collectedVia });
+              if (o.status !== 'Enviado' && o.status !== 'Cancelado') { o.status = 'Enviado'; o.paidAt = o.paidAt || now; o.history = (o.history || []).concat({ status: 'Enviado', at: now, by: 'Entregador ' + c.name }); }
+            } else if (st.status === 'Não entregue') Object.assign(o, { deliveryStatus: 'Não entregue', deliveryNote: st.note, deliveryAt: now });
+            else delete o.deliveryStatus;
+            this._w('orders', orders);
+          }
+        }
+        this._w('routes', routes);
+        return r;
+      }
+      return null;
+    }
   };
 
   /* ================== ADAPTER: Supabase (REST) ================== */
@@ -337,6 +378,9 @@
         body: JSON.stringify({ items: items.map(i => ({ productId: i.productId, qty: i.qty })) })
       });
       return [];
+    },
+    async rpc(fn, args) {
+      return this._f(`/rest/v1/rpc/${this._t(fn)}`, { method: 'POST', headers: this._h(), body: JSON.stringify(args) });
     },
     async checkCoupon(code) {
       const r = await this._f(`/rest/v1/rpc/${this._t('check_coupon')}`, { method: 'POST', headers: this._h(), body: JSON.stringify({ code }) });
@@ -438,6 +482,28 @@
     },
     saveReview(r) { r.updatedAt = nowISO(); return A.upsert('reviews', r); },
     deleteReview(id) { return A.remove('reviews', id); },
+    // Entregadores e rotas (painel)
+    getCouriers() { return A.list('couriers').catch(() => []); },
+    saveCourier(c) { c.updatedAt = nowISO(); return A.upsert('couriers', c); },
+    deleteCourier(id) { return A.remove('couriers', id); },
+    setCourierPin(cid, pin) { return A.rpc('courier_set_pin', { cid, pin }); },
+    async getRoutes() {
+      const list = await A.list('routes').catch(() => []);
+      return list.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    },
+    saveRoute(r) { r.updatedAt = nowISO(); return A.upsert('routes', r); },
+    deleteRoute(id) { return A.remove('routes', id); },
+    // App do entregador (sem login de admin: celular + PIN verificados no banco)
+    async courierRoutes(phone, pin) {
+      const r = await A.rpc('courier_routes', { phone, pin });
+      if (r && r.error) throw Object.assign(new Error(r.error), { code: r.error });
+      return r;
+    },
+    async courierUpdate(phone, pin, rid, act, idx, payload) {
+      const r = await A.rpc('courier_update', { phone, pin, rid, act, idx: idx == null ? null : idx, payload: payload || {} });
+      if (r && r.error) throw Object.assign(new Error(r.error), { code: r.error });
+      return r;
+    },
     async pay(action, data) {
       const r = await fetch(CONFIG.PAY_URL, {
         method: 'POST',

@@ -1086,6 +1086,7 @@
       <span><b>${U.esc(o.label)}</b><small>${shipWhen(o)}</small></span><em>${shipPrice(o)}</em></label>`).join('')
       + (cep.length === 8 ? '' : '<p class="text-xs text-slate-500">Digite o CEP para ver entrega e prazo.</p>');
     $('#addrFields').classList.toggle('hidden', pick === 'Retirada');
+    $('#periodWrap').classList.toggle('hidden', pick !== 'Região 018');
     renderSummary();
   }
 
@@ -1175,6 +1176,7 @@
     ];
     if (o.cep) lines.push(`📮 *CEP:* ${o.cep}`);
     if (o.address) lines.push(`📍 *Endereço:* ${o.address}`);
+    if (o.period) lines.push(`🕒 *Período:* ${o.period}`);
     if (o.note) lines.push(`📝 *Obs:* ${o.note}`);
     lines.push('', 'Aguardo a confirmação! 🙌');
     return lines.join('\n');
@@ -1196,6 +1198,8 @@
     const parcels = Number(f.parcels.value) || 1;
     const shipOpt = ((S.ship && S.ship.opts) || []).find(o => o.id === delivery);
     const shipping = delivery === 'Retirada' ? 0 : shipOpt ? shipOpt.price : null;
+    const addr = delivery !== 'Retirada' ? { street: f.street.value.trim(), number: f.number.value.trim(), complement: f.complement.value.trim(), district: f.district.value.trim(), city: f.city.value.trim() } : null;
+    const period = delivery === 'Região 018' ? f.period.value : '';
 
     const btn = $('#checkoutBtn');
     btn.disabled = true;
@@ -1240,7 +1244,7 @@
         discount,
         coupon: [couponCode, pixDiscount ? `Pix ${CONFIG.PIX_DISCOUNT}%` : ''].filter(Boolean).join(' + '),
         couponCode, couponDiscount, pixDiscount,
-        shipping,
+        shipping, ...(addr ? { addr } : {}), ...(period ? { period } : {}),
         total: round2(subtotal - discount + (Number(shipping) || 0)),
         source: 'site',
         history: [{ status: 'Novo', at: new Date().toISOString() }]
@@ -1437,7 +1441,7 @@
     $('#couponInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCouponCode(); } });
     $('#couponRemove').addEventListener('click', removeCoupon);
     $('#checkoutForm').addEventListener('change', e => {
-      if (e.target.name === 'delivery') { S.delChosen = true; $('#addrFields').classList.toggle('hidden', e.target.value === 'Retirada'); renderSummary(); }
+      if (e.target.name === 'delivery') { S.delChosen = true; $('#addrFields').classList.toggle('hidden', e.target.value === 'Retirada'); $('#periodWrap').classList.toggle('hidden', e.target.value !== 'Região 018'); renderSummary(); }
       if (e.target.name === 'payment' || e.target.name === 'parcels') { payLabel(); renderSummary(); }
     });
     $('#checkoutForm').addEventListener('submit', checkout);
