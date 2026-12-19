@@ -423,3 +423,27 @@ a.mq-item:hover { color: #F3DF8E; }
 .mq-item .wa-num { color: var(--gold); }
 @keyframes mq { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .mq-track { animation: none !important; } }
+
+/* Ajustes pontuais (v11) */
+.marquee { height: 30px; }
+.mq-item { font-size: 11px; gap: 6px; padding: 0 22px; }
+.mq-item svg { width: 14px; height: 14px; }
+.theme-dark .chip { height: 32px; }
+.hero h1, .hero p { max-width: 420px; }
+.hero-art { width: 34%; right: 3%; height: 80%; }
+.hero-art .hx-logo { inset: 18% 6%; }
+.promo { min-height: 170px; padding-right: 160px !important; }
+.promo-img { right: 14px; top: 14px; bottom: 14px; width: 140px; height: auto; transform: none; }
+#bestBox .promo-img { top: 46px; bottom: 14px; }
+.promo-img img { height: 100%; }
+.promo-img img.cut { object-fit: contain; border: 0; }
+.promo-img .chip-fire { top: 8px; left: 8px; }
+.ig-float { width: 48px; height: 48px; opacity: .92; }
+.ig-float svg { width: 22px; height: 22px; }
+@media (max-width: 639px) {
+  .promo { padding-right: 130px !important; min-height: 150px; }
+  .promo-img { width: 112px; }
+  .hero-art { width: 70%; right: -14%; }
+}
+#bestBox > div:first-child { flex-direction: column; align-items: flex-start; gap: 2px; }
+#bestMeta { font-size: 13px; color: #CBD5E1; }
