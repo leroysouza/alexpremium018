@@ -66,6 +66,7 @@
         <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
         <button class="tab-btn" data-tab="orders">🧾 Pedidos <span id="newBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
         <button class="tab-btn" data-tab="customers">👥 Clientes</button>
+        <button class="tab-btn" data-tab="opps">🎯 Oportunidades <span id="oppBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
         <button class="tab-btn" data-tab="products">📦 Produtos</button>
         <button class="tab-btn" data-tab="coupons">🏷️ Cupons</button>
         <button class="tab-btn" data-tab="reviews">⭐ Avaliações <span id="revBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
@@ -193,6 +194,7 @@
       </section>
 
       <!-- Marketplaces -->
+      <section id="tab-opps" class="hidden space-y-4"></section>
       <section id="tab-routes" class="hidden space-y-4"></section>
       <section id="tab-couriers" class="hidden space-y-4"></section>
       <section id="tab-market" class="hidden space-y-4"></section>
@@ -334,9 +336,10 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=11"></script>
-  <script src="admin.js?v=10"></script>
+  <script src="db.js?v=12"></script>
+  <script src="admin.js?v=11"></script>
   <script src="marketplace.js?v=4"></script>
   <script src="rotas.js?v=1"></script>
+  <script src="oportunidades.js?v=1"></script>
 </body>
 </html>

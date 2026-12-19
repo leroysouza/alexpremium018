@@ -570,3 +570,6 @@ a.mq-item:hover { color: #F3DF8E; }
 @media (min-width: 1024px) { .pdp-open .wa-float > span { display: none; } .pdp-open .wa-float { padding: 0; width: 56px; height: 56px; justify-content: center; } }
 @media (max-width: 1023px) { .pdp-open .wa-float, .pdp-open .ig-float { display: none; } }
 .ship-card small b, .pay-card small b { display: inline; font-size: inherit; color: #E2E8F0; }
+
+/* v13: avise-me (produto esgotado) */
+.notify-box { border: 1px solid rgba(212, 175, 55, .35); background: rgba(212, 175, 55, .06); border-radius: 16px; padding: 14px; }

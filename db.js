@@ -528,13 +528,15 @@
       const raw = c.type === 'fixed' ? Math.min(Number(c.value) || 0, subtotal) : subtotal * (Number(c.value) || 0) / 100;
       return { ok: true, coupon: c, discount: Math.round(raw * 100) / 100 };
     },
-    track(type, productId) {
-      return A.insert('events', { id: U.uid('e'), type, productId, ts: nowISO() }).catch(() => {});
+    track(type, productId, extra) {
+      return A.insert('events', { ...(extra || {}), id: U.uid('e'), type, productId: productId || '', ts: nowISO() }).catch(() => {});
     },
     adjustStock(items, sign) { return applyStock(A, items, sign); },
     async exportAll() {
-      const [products, orders, events, coupons, reviews] = await Promise.all(TABLES.map(t => A.list(t).catch(() => [])));
-      return { app: 'alexpremium018', version: 1, backend: A.name, exportedAt: nowISO(), products, orders, events, coupons, reviews };
+      const lists = await Promise.all(TABLES.map(t => A.list(t).catch(() => [])));
+      const out = { app: 'alexpremium018', version: 1, backend: A.name, exportedAt: nowISO() };
+      TABLES.forEach((t, i) => { out[t] = lists[i]; });
+      return out;
     },
     async importAll(data) {
       for (const t of TABLES) if (Array.isArray(data[t])) await A.replace(t, data[t]);

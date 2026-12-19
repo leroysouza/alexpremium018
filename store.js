@@ -567,6 +567,16 @@
               <span class="text-xs ${low ? 'text-[#FF8A3D]' : 'text-slate-500'}">${out ? 'Sem estoque' : `${p.stock} disponíve${p.stock > 1 ? 'is' : 'l'}`}</span>
             </div>
             <button class="btn-primary w-full h-12 mt-3 text-base" data-pdp-buy ${out ? 'disabled' : ''}>${out ? 'Esgotado' : 'Comprar'}</button>
+            ${out ? `<form id="pdpNotify" class="notify-box mt-3">
+              <p class="font-bold text-white">🔔 Avise-me quando chegar</p>
+              <p class="text-xs text-slate-400 mb-2">Deixe seu WhatsApp que a gente te chama assim que voltar ao estoque.</p>
+              <div class="grid grid-cols-2 gap-2">
+                <input name="name" class="field" placeholder="Seu nome" autocomplete="name" required>
+                <input name="phone" class="field" type="tel" inputmode="tel" placeholder="WhatsApp (DDD)" autocomplete="tel" required>
+              </div>
+              ${(p.sizes || []).length ? `<input name="variation" class="field mt-2" placeholder="Tamanho/cor que você quer (opcional)">` : ''}
+              <button class="btn-primary w-full h-11 mt-2 text-sm">Quero ser avisado</button>
+            </form>` : ''}
             <button class="btn-ghost w-full h-12 mt-2 text-sm gap-2" data-pdp-add ${out ? 'disabled' : ''}>
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg>
               Adicionar ao carrinho
@@ -830,6 +840,14 @@
       if (f.matches('[data-pdp-cep]')) return quoteCep(f.cep.value);
       if (f.id === 'pdpRevForm') return submitReview(f, 'review').catch(() => {});
       if (f.id === 'pdpQaForm') return submitReview(f, 'question').catch(() => {});
+      if (f.id === 'pdpNotify') {
+        const name = f.name.value.trim(), phone = U.digits(f.phone.value);
+        if (name.length < 2) return toast('Informe seu nome.');
+        if (phone.length < 10) return toast('Informe um WhatsApp válido com DDD.');
+        DB.track('notify', S.pdp.id, { name: name.slice(0, 60), phone: phone.slice(-13), variation: f.variation ? f.variation.value.trim().slice(0, 60) : '' });
+        f.innerHTML = '<p class="font-bold text-white">✅ Pronto! Você vai ser avisado no WhatsApp quando chegar.</p>';
+        return;
+      }
     });
     pdp.addEventListener('input', e => {
       if (e.target.name === 'cep' && e.target.closest('[data-pdp-cep]')) {
@@ -1055,9 +1073,21 @@
     $('#ckNext').textContent = n === 1 ? 'Continuar' : 'Ir para o pagamento';
     $('#cartTitle').textContent = n === 1 ? 'Seu carrinho' : n === 2 ? 'Entrega' : 'Pagamento';
     if (n === 2) { renderShipOpts(); if (!S.ship && U.digits($('#fCep').value).length === 8) lookupCep(); }
-    if (n === 3) renderPayStep();
+    if (n === 3) { renderPayStep(); saveLead(); }
     renderSummary();
     $('#ckBody').scrollTop = 0;
+  }
+
+  // Carrinho com contato: vira "oportunidade" no painel se o pedido não for finalizado
+  function saveLead() {
+    const f = ckForm();
+    const phone = U.digits(f.phone.value);
+    if (phone.length < 10 || !S.cart.length) return;
+    const items = S.cart.map(i => `${i.qty}x ${(byId(i.productId) || {}).name || i.productId}${i.variation ? ` (${i.variation})` : ''}`);
+    const sig = phone + '|' + items.join(',');
+    if (sessionStorage.getItem('ap018_lead') === sig) return;
+    sessionStorage.setItem('ap018_lead', sig);
+    DB.track('lead', S.cart[0].productId, { name: f.name.value.trim().slice(0, 60), phone: phone.slice(-13), items: items.slice(0, 20), total: round2(cartTotal()), cep: U.digits(f.cep.value).slice(0, 8) });
   }
 
   function validShip() {

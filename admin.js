@@ -121,6 +121,9 @@
       document.title = (n ? `(${n}) ` : '') + 'Painel | Alex Premium 018';
       $('#newBadge').textContent = n;
       $('#newBadge').classList.toggle('hidden', !n);
+      const opp = window.APOpps ? window.APOpps.count() : 0;
+      $('#oppBadge').textContent = opp;
+      $('#oppBadge').classList.toggle('hidden', !opp);
       renderTab();
       if (!silent && !alerted) toast('Dados atualizados');
     } catch (e) { handleError(e, 'Erro ao carregar dados.'); }
@@ -129,12 +132,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'routes', 'couriers', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'opps', 'routes', 'couriers', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render(), routes: () => window.APRoutes && window.APRoutes.render(), couriers: () => window.APRoutes && window.APRoutes.renderCouriers() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render(), opps: () => window.APOpps && window.APOpps.render(), routes: () => window.APRoutes && window.APRoutes.render(), couriers: () => window.APRoutes && window.APRoutes.renderCouriers() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
