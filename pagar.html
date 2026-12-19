@@ -131,10 +131,12 @@
         amount: amount ? Number(amount).toFixed(2) : undefined,
         showInstallments: method !== 'pix',
         maxInstallments: Math.min(12, Number(CONFIG.CARD_MAX) || 12),
-        onPaymentMethodsLoad: list => {
-          if (!method || !Array.isArray(list)) return list;
-          const f = list.filter(x => method === 'pix' ? /pix/i.test(x) : !/pix/i.test(x));
-          return f.length ? f : list;
+        // SDK chama com {eligible:[{id}]} e espera a lista de ids a mostrar
+        onPaymentMethodsLoad: p => {
+          const ids = ((p && p.eligible) || []).map(x => x.id);
+          if (!method) return ids;
+          const f = ids.filter(id => method === 'pix' ? /pix/i.test(id) : !/pix/i.test(id));
+          return f.length ? f : ids;
         },
         onResponse: async (type) => {
           if (type === 'sent') msg('info', 'Processando pagamento…');
