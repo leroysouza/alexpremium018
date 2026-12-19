@@ -20,11 +20,12 @@
     STOCK_MODE: 'paid',
     LOW_STOCK: 3,
     // CONFIGURAR: 'local' (demo, dados só no navegador) | 'supabase' | 'php'
-    BACKEND: 'local',
+    BACKEND: 'supabase',
     // CONFIGURAR (BACKEND 'supabase'): Project URL + anon public key + e-mail do usuário admin criado em Authentication
-    SUPABASE_URL: 'https://SEU-PROJETO.supabase.co',
-    SUPABASE_KEY: 'SUA_ANON_PUBLIC_KEY',
+    SUPABASE_URL: 'https://vcqbxppzwrunabewgkzv.supabase.co',
+    SUPABASE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZjcWJ4cHB6d3J1bmFiZXdna3p2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NDU4OTQsImV4cCI6MjExMjUyMTg5NH0.bFQT-ptzLWaWaYh3q60r0RojRSsnnhNCu-uExMJ0Yfk',
     ADMIN_EMAIL: 'admin@alexpremium018.com',
+    SUPABASE_PREFIX: 'ap018_', // prefixo das tabelas (permite usar um projeto Supabase já existente)
     // CONFIGURAR (BACKEND 'php'): URL pública do api.php hospedado no HostGator
     PHP_API_URL: 'https://seudominio.com.br/api.php'
   };
@@ -32,32 +33,36 @@
   /*
    * SQL para Supabase (SQL Editor > New query > Run):
    *
-   * create table products (id text primary key, data jsonb not null, updated_at timestamptz default now());
-   * create table orders   (id text primary key, data jsonb not null, updated_at timestamptz default now());
-   * create table events   (id text primary key, data jsonb not null, updated_at timestamptz default now());
-   * alter table products enable row level security;
-   * alter table orders   enable row level security;
-   * alter table events   enable row level security;
-   * create policy pub_read_products  on products for select using (true);
-   * create policy pub_insert_orders  on orders   for insert with check (true);
-   * create policy pub_insert_events  on events   for insert with check (true);
-   * create policy admin_products on products for all to authenticated using (true) with check (true);
-   * create policy admin_orders   on orders   for all to authenticated using (true) with check (true);
-   * create policy admin_events   on events   for all to authenticated using (true) with check (true);
-   * create or replace function reserve_stock(items jsonb) returns void
+   * create table ap018_products (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * create table ap018_orders   (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * create table ap018_events   (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * alter table ap018_products enable row level security;
+   * alter table ap018_orders   enable row level security;
+   * alter table ap018_events   enable row level security;
+   * create policy ap018_pub_read_products on ap018_products for select using (true);
+   * create policy ap018_pub_insert_orders on ap018_orders   for insert with check (true);
+   * create policy ap018_pub_insert_events on ap018_events   for insert with check (true);
+   * -- CONFIGURAR: troque o e-mail abaixo pelo mesmo ADMIN_EMAIL
+   * create policy ap018_admin_products on ap018_products for all to authenticated
+   *   using (auth.jwt()->>'email' = 'admin@alexpremium018.com') with check (auth.jwt()->>'email' = 'admin@alexpremium018.com');
+   * create policy ap018_admin_orders on ap018_orders for all to authenticated
+   *   using (auth.jwt()->>'email' = 'admin@alexpremium018.com') with check (auth.jwt()->>'email' = 'admin@alexpremium018.com');
+   * create policy ap018_admin_events on ap018_events for all to authenticated
+   *   using (auth.jwt()->>'email' = 'admin@alexpremium018.com') with check (auth.jwt()->>'email' = 'admin@alexpremium018.com');
+   * create or replace function ap018_reserve_stock(items jsonb) returns void
    * language plpgsql security definer set search_path = public as $$
    * declare it jsonb;
    * begin
    *   for it in select * from jsonb_array_elements(items) loop
-   *     update products set
+   *     update ap018_products set
    *       data = data || jsonb_build_object(
-   *         'stock', greatest(0, coalesce((data->>'stock')::int, 0) - (it->>'qty')::int),
-   *         'sold',  coalesce((data->>'sold')::int, 0) + (it->>'qty')::int),
+   *         'stock', greatest(0, coalesce((data->>'stock')::int, 0) - greatest(0, (it->>'qty')::int)),
+   *         'sold',  coalesce((data->>'sold')::int, 0) + greatest(0, (it->>'qty')::int)),
    *       updated_at = now()
    *     where id = it->>'productId';
    *   end loop;
    * end $$;
-   * grant execute on function reserve_stock(jsonb) to anon;
+   * grant execute on function ap018_reserve_stock(jsonb) to anon, authenticated;
    *
    * Depois: Authentication > Users > Add user (ADMIN_EMAIL + senha) e, no admin, Backup > "Carregar produtos demo".
    */
@@ -247,6 +252,7 @@
   /* ================== ADAPTER: Supabase (REST) ================== */
   const SupabaseAdapter = {
     name: 'supabase',
+    _t(t) { return (CONFIG.SUPABASE_PREFIX || '') + t; },
     _h(extra = {}) {
       const s = sessionGet();
       const token = s && s.token !== 'local' ? s.token : CONFIG.SUPABASE_KEY;
@@ -264,27 +270,27 @@
       return txt ? JSON.parse(txt) : null;
     },
     async list(t) {
-      const rows = await this._f(`/rest/v1/${t}?select=data&order=updated_at.desc&limit=5000`, { headers: this._h() });
+      const rows = await this._f(`/rest/v1/${this._t(t)}?select=data&order=updated_at.desc&limit=5000`, { headers: this._h() });
       return (rows || []).map(r => r.data);
     },
     async insert(t, row) {
-      await this._f(`/rest/v1/${t}`, { method: 'POST', headers: this._h({ Prefer: 'return=minimal' }), body: JSON.stringify({ id: row.id, data: row }) });
+      await this._f(`/rest/v1/${this._t(t)}`, { method: 'POST', headers: this._h({ Prefer: 'return=minimal' }), body: JSON.stringify({ id: row.id, data: row }) });
       return row;
     },
     async upsert(t, row) {
       const list = (Array.isArray(row) ? row : [row]).map(x => ({ id: x.id, data: x, updated_at: new Date().toISOString() }));
-      await this._f(`/rest/v1/${t}?on_conflict=id`, { method: 'POST', headers: this._h({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(list) });
+      await this._f(`/rest/v1/${this._t(t)}?on_conflict=id`, { method: 'POST', headers: this._h({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(list) });
       return row;
     },
     async remove(t, id) {
-      await this._f(`/rest/v1/${t}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: this._h() });
+      await this._f(`/rest/v1/${this._t(t)}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: this._h() });
     },
     async replace(t, rows) {
-      await this._f(`/rest/v1/${t}?id=not.is.null`, { method: 'DELETE', headers: this._h() });
+      await this._f(`/rest/v1/${this._t(t)}?id=not.is.null`, { method: 'DELETE', headers: this._h() });
       if (rows.length) await this.upsert(t, rows);
     },
     async reserve(items) {
-      await this._f('/rest/v1/rpc/reserve_stock', {
+      await this._f(`/rest/v1/rpc/${this._t('reserve_stock')}`, {
         method: 'POST', headers: this._h(),
         body: JSON.stringify({ items: items.map(i => ({ productId: i.productId, qty: i.qty })) })
       });
