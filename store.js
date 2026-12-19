@@ -543,7 +543,8 @@
     btn.disabled = true;
     const original = btn.innerHTML;
     btn.textContent = 'Registrando pedido...';
-    const win = window.open('', '_blank');
+    const online = payment === 'Online';
+    const win = online ? null : window.open('', '_blank');
 
     try {
       const fresh = await DB.getProducts();
@@ -572,7 +573,7 @@
         createdAt: new Date().toISOString(),
         status: 'Novo',
         customer: { name, phone },
-        payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
+        payment: online ? 'Online (Pix/cartão)' : payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
         items,
         subtotal,
         discount,
@@ -602,10 +603,16 @@
       }
       renderCart();
       closeCart();
+      if (online) {
+        btn.textContent = 'Abrindo pagamento...';
+        try { return await goPay(order.id); }
+        catch (err) { console.error(err); toast('Pagamento online indisponível agora. Finalize pelo WhatsApp.'); }
+      }
+      S.lastOrder = order.id;
       $('#successCode').textContent = '#' + order.id;
       $('#successWa').href = url;
       $('#successModal').classList.remove('hidden');
-      if (win) win.location.href = url; else window.location.href = url;
+      if (win) win.location.href = url; else if (!online) window.location.href = url;
     } catch (err) {
       console.error(err);
       if (win) win.close();
@@ -614,6 +621,43 @@
       btn.innerHTML = original;
       btn.disabled = S.cart.length === 0;
     }
+  }
+
+  /* ---------- Pagamento online ---------- */
+  const PAY_KEY = 'ap018_paying';
+  async function goPay(orderId) {
+    const d = await DB.pay('create', { orderId });
+    if (d.paid) return showPay(orderId, true);
+    if (!d.url || !/^https:\/\/checkout\.infinitepay\.(io|com\.br)\//.test(d.url)) throw new Error('url');
+    sessionStorage.setItem(PAY_KEY, orderId);
+    window.location.href = d.url;
+  }
+
+  function showPay(orderId, paid, pending) {
+    const waText = paid ? `Olá! Paguei o pedido #${orderId} pelo site ✅` : `Olá! Preciso de ajuda com o pagamento do pedido #${orderId}.`;
+    $('#payCode').textContent = '#' + orderId;
+    $('#payIcon').textContent = paid ? '✓' : pending ? '⏳' : '!';
+    $('#payTitle').textContent = paid ? 'Pagamento confirmado!' : pending ? 'Verificando pagamento...' : 'Pagamento ainda não confirmado';
+    $('#payText').textContent = paid ? 'Recebemos seu pagamento. Seu pedido já está em separação e falamos com você pelo WhatsApp.'
+      : pending ? '' : 'Se você concluiu o Pix ou o cartão, aguarde alguns segundos e verifique de novo. Se não, pague pelo botão abaixo.';
+    $('#payRetry').classList.toggle('hidden', paid || pending);
+    $('#payCheck').classList.toggle('hidden', paid || pending);
+    $('#payWa').href = `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(waText)}`;
+    $('#payModal').dataset.order = orderId;
+    $('#payModal').classList.remove('hidden');
+  }
+
+  async function checkPayReturn(params) {
+    const orderId = (params.get('pedido') || params.get('order_nsu') || '').replace(/^#/, '');
+    if (!/^AP-\d{4,6}$/.test(orderId)) return;
+    showPay(orderId, false, true);
+    const q = k => params.get(k) || '';
+    try {
+      const d = await DB.pay('confirm', { orderId, transaction_nsu: q('transaction_nsu') || q('transaction_id'), slug: q('slug') || q('invoice_slug'), receipt_url: q('receipt_url') });
+      showPay(orderId, !!d.paid);
+      if (d.paid) { sessionStorage.removeItem(PAY_KEY); track('paid', ''); }
+    } catch (e) { console.error(e); showPay(orderId, false); }
+    history.replaceState(null, '', location.pathname);
   }
 
   /* ---------- Eventos ---------- */
@@ -702,14 +746,26 @@
       if (e.target.closest('[data-close-modal]')) return closeModal();
       if (e.target.closest('[data-close-cart]')) return closeCart();
       if (e.target.closest('[data-close-success]')) $('#successModal').classList.add('hidden');
+      if (e.target.closest('[data-close-pay]')) $('#payModal').classList.add('hidden');
     });
 
     $('#cartBtn').addEventListener('click', openCart);
+    const payBtn = async (btn, id) => {
+      btn.disabled = true; const t = btn.textContent; btn.textContent = 'Abrindo pagamento...';
+      try { await goPay(id); } catch (err) { console.error(err); toast('Pagamento online indisponível agora. Fale com a gente no WhatsApp.'); }
+      finally { btn.disabled = false; btn.textContent = t; }
+    };
+    $('#successPay').addEventListener('click', e => S.lastOrder && payBtn(e.currentTarget, S.lastOrder));
+    $('#payRetry').addEventListener('click', e => payBtn(e.currentTarget, $('#payModal').dataset.order));
+    $('#payCheck').addEventListener('click', () => checkPayReturn(new URLSearchParams({ pedido: $('#payModal').dataset.order })));
     $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; render(); });
     $('#couponBtn').addEventListener('click', applyCouponCode);
     $('#couponInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCouponCode(); } });
     $('#couponRemove').addEventListener('click', removeCoupon);
-    $('#checkoutForm').addEventListener('change', e => { if (e.target.name === 'delivery') updateDeliveryFields(); });
+    $('#checkoutForm').addEventListener('change', e => {
+      if (e.target.name === 'delivery') updateDeliveryFields();
+      if (e.target.name === 'payment') $('#checkoutLbl').textContent = e.target.value === 'Online' ? 'Ir para o pagamento' : 'Finalizar pelo WhatsApp';
+    });
     $('#checkoutForm').addEventListener('submit', checkout);
     $('#fCep').addEventListener('blur', lookupCep);
     $('#fCep').addEventListener('input', e => { if (U.digits(e.target.value).length === 8) lookupCep(); });
@@ -749,6 +805,7 @@
     const cq = new URLSearchParams(location.search).get('cupom');
     if (cq) $('#couponInput').value = cq.toUpperCase();
     $('#year').textContent = new Date().getFullYear();
+    if (CONFIG.PAY_ONLINE) { $('#payOnlineOpt').classList.remove('hidden'); $('#successPay').classList.remove('hidden'); }
     renderCats();
     bind();
     $('#grid').innerHTML = Array.from({ length: 4 }, () => '<div class="card animate-pulse"><div class="aspect-square bg-slate-200"></div><div class="p-3 space-y-2"><div class="h-3 bg-slate-200 rounded w-1/2"></div><div class="h-4 bg-slate-200 rounded"></div><div class="h-9 bg-slate-200 rounded"></div></div></div>').join('');
@@ -767,6 +824,8 @@
     updateDeliveryFields();
     const id = new URLSearchParams(location.search).get('p');
     if (id && byId(id)) openModal(id);
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('pedido')) checkPayReturn(qs);
   }
 
   init();

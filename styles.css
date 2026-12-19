@@ -301,3 +301,5 @@ textarea.field { height: auto; padding: 10px 12px; }
 .admin-logo img { width: 44px; height: 44px; }
 .admin-logo-sm { width: 42px; height: 42px; border-radius: 12px; }
 .admin-logo-sm img { width: 34px; height: 34px; }
+#payOnlineOpt span { flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; }
+.btn-gold.hidden, .btn-ghost.hidden, .btn-wa.hidden, .opt.hidden { display: none; }

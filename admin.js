@@ -266,7 +266,7 @@
       <p class="text-sm font-semibold truncate">${U.esc(o.customer?.name)}</p>
       <p class="text-xs text-slate-500 clamp-2">${o.items.map(i => `${i.qty}x ${U.esc(i.name)}`).join(', ')}</p>
       <div class="flex items-center justify-between">
-        <span class="font-extrabold">${U.money(tot(o))}${o.coupon ? ` <span class="st st-Pago">${U.esc(o.coupon)}</span>` : ''}</span>
+        <span class="font-extrabold">${U.money(tot(o))}${o.coupon ? ` <span class="st st-Pago">${U.esc(o.coupon)}</span>` : ''}${o.payStatus === 'paid' ? ' <span class="st st-Pago" title="Pago online">💳 online</span>' : ''}</span>
         <span class="text-[11px] text-slate-500">${U.esc(o.payment)} · ${U.esc(o.delivery)}</span>
       </div>
       ${statusSelect(o)}
@@ -393,6 +393,7 @@
         <div class="flex items-center justify-between p-3"><span>Subtotal</span><span>${U.money(o.subtotal)}</span></div>
         ${o.discount ? `<div class="flex items-center justify-between p-3 text-green-700"><span>Desconto (${U.esc(o.coupon)})</span><span>− ${U.money(o.discount)}</span></div>` : ''}
         <div class="flex items-center justify-between p-3 font-extrabold"><span>Total</span><span>${U.money(tot(o))}</span></div>
+        ${o.payStatus === 'paid' ? `<div class="flex items-center justify-between p-3 text-sm text-green-700 bg-green-50"><span>💳 Pago online · ${U.esc(o.pay?.method === 'pix' ? 'Pix' : o.pay?.method === 'credit_card' ? `Cartão ${o.pay?.installments || 1}x` : (o.pay?.method || 'InfinitePay'))}</span><span>${o.pay?.receipt ? `<a class="underline" href="${U.esc(o.pay.receipt)}" target="_blank" rel="noopener">comprovante</a>` : U.money(o.pay?.paidAmount || tot(o))}</span></div>` : o.payStatus === 'pending' ? '<div class="p-3 text-xs text-amber-700 bg-amber-50">Link de pagamento online gerado, aguardando pagamento.</div>' : ''}
       </div>
       <form id="orderEdit" class="mt-4 grid grid-cols-2 gap-3">
         <div><label class="label" for="oePhone">WhatsApp do cliente</label><input id="oePhone" class="field" value="${U.esc(o.customer?.phone)}"></div>

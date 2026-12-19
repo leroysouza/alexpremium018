@@ -27,7 +27,10 @@
     ADMIN_EMAIL: 'admin@alexpremium018.com',
     SUPABASE_PREFIX: 'ap018_', // prefixo das tabelas (permite usar um projeto Supabase já existente)
     // CONFIGURAR (BACKEND 'php'): URL pública do api.php hospedado no HostGator
-    PHP_API_URL: 'https://seudominio.com.br/api.php'
+    PHP_API_URL: 'https://seudominio.com.br/api.php',
+    // CONFIGURAR: pagamento online (InfinitePay via Edge Function ap018-pay). true só depois de configurar a InfiniteTag no Supabase
+    PAY_ONLINE: false,
+    PAY_URL: 'https://vcqbxppzwrunabewgkzv.supabase.co/functions/v1/ap018-pay'
   };
 
   /*
@@ -397,6 +400,16 @@
     getCoupons() { return A.list('coupons'); },
     saveCoupon(c) { c.updatedAt = nowISO(); return A.upsert('coupons', c); },
     deleteCoupon(id) { return A.remove('coupons', id); },
+    async pay(action, data) {
+      const r = await fetch(CONFIG.PAY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: CONFIG.SUPABASE_KEY, Authorization: `Bearer ${CONFIG.SUPABASE_KEY}` },
+        body: JSON.stringify({ action, ...data })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'pay_' + r.status);
+      return d;
+    },
     async validateCoupon(code, subtotal) {
       code = String(code || '').trim().toUpperCase();
       if (!code) return { ok: false, msg: 'Digite um cupom.' };

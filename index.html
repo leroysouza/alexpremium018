@@ -27,7 +27,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body class="theme-dark font-sans antialiased">
 
@@ -231,9 +231,25 @@
       <p class="text-sm text-slate-500 mt-1">Código do seu pedido</p>
       <p id="successCode" class="text-2xl font-black tracking-wider text-ink mt-1"></p>
       <p class="text-sm text-slate-600 mt-3">Envie a mensagem no WhatsApp para confirmarmos seu pedido.</p>
-      <a id="successWa" target="_blank" rel="noopener" class="btn-wa w-full h-12 mt-5">Abrir WhatsApp</a>
+      <button id="successPay" type="button" class="btn-gold hidden w-full h-12 mt-5">💳 Pagar agora com Pix ou cartão</button>
+      <a id="successWa" target="_blank" rel="noopener" class="btn-wa w-full h-12 mt-3">Abrir WhatsApp</a>
       <a id="successIg" target="_blank" rel="noopener" class="btn-ghost w-full h-11 mt-2 text-sm">📸 Siga @alexpremium018 no Instagram</a>
       <button class="btn-ghost w-full h-11 mt-2" data-close-success>Continuar comprando</button>
+    </div>
+  </div>
+
+  <!-- Retorno do pagamento online -->
+  <div id="payModal" class="fixed inset-0 z-[60] hidden" role="dialog" aria-modal="true" aria-label="Pagamento">
+    <div class="absolute inset-0 bg-ink/60" data-close-pay></div>
+    <div class="sheet p-6 text-center md:!w-[420px]">
+      <div id="payIcon" class="mx-auto w-16 h-16 rounded-full bg-wa/15 text-wa flex items-center justify-center text-3xl mb-3">⏳</div>
+      <h2 id="payTitle" class="text-xl font-extrabold">Verificando pagamento...</h2>
+      <p id="payCode" class="text-2xl font-black tracking-wider mt-1"></p>
+      <p id="payText" class="text-sm text-slate-600 mt-3"></p>
+      <button id="payRetry" type="button" class="btn-gold hidden w-full h-12 mt-5">💳 Pagar agora</button>
+      <button id="payCheck" type="button" class="btn-ghost hidden w-full h-11 mt-2">Já paguei, verificar de novo</button>
+      <a id="payWa" target="_blank" rel="noopener" class="btn-wa w-full h-12 mt-3">Falar no WhatsApp</a>
+      <button class="btn-ghost w-full h-11 mt-2" data-close-pay>Continuar comprando</button>
     </div>
   </div>
 
@@ -262,6 +278,7 @@
           </div>
           <div>
             <span class="label">Pagamento *</span>
+            <label id="payOnlineOpt" class="opt hidden mb-2 block"><input type="radio" name="payment" value="Online"><span class="!justify-start gap-2 px-3 text-left"><b>💳 Pagar agora no site</b><small class="font-normal opacity-70">Pix ou cartão em até 12x · confirmação automática (frete à parte, se houver)</small></span></label>
             <div class="grid grid-cols-3 gap-2">
               <label class="opt"><input type="radio" name="payment" value="Pix" checked><span>Pix</span></label>
               <label class="opt"><input type="radio" name="payment" value="Cartão"><span>Cartão</span></label>
@@ -314,7 +331,7 @@
         <p id="shipNote" class="text-xs text-slate-500">Retirada sem custo.</p>
         <button id="checkoutBtn" type="submit" form="checkoutForm" class="btn-wa w-full h-14 text-base" disabled>
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2Z"/></svg>
-          Finalizar pelo WhatsApp
+          <span id="checkoutLbl">Finalizar pelo WhatsApp</span>
         </button>
       </div>
     </aside>
@@ -322,7 +339,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=5"></script>
-  <script src="store.js?v=6"></script>
+  <script src="db.js?v=6"></script>
+  <script src="store.js?v=7"></script>
 </body>
 </html>
