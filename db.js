@@ -29,7 +29,7 @@
     // CONFIGURAR (BACKEND 'php'): URL pública do api.php hospedado no HostGator
     PHP_API_URL: 'https://seudominio.com.br/api.php',
     // CONFIGURAR: pagamento online (InfinitePay via Edge Function ap018-pay). true só depois de configurar a InfiniteTag no Supabase
-    PAY_ONLINE: false,
+    PAY_ONLINE: true,
     PAY_URL: 'https://vcqbxppzwrunabewgkzv.supabase.co/functions/v1/ap018-pay',
     // CONFIGURAR: desconto no Pix (%), parcelas no cartão (máximo e quantas sem juros) e parcela mínima
     PIX_DISCOUNT: 5,
