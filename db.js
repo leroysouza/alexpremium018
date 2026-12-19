@@ -37,7 +37,7 @@
     CARD_FREE: 3,
     CARD_MIN_PARCEL: 10,
     // CONFIGURAR: endereço de saída das rotas de entrega (também editável na tela "Nova rota")
-    STORE_ADDRESS: '',
+    STORE_ADDRESS: 'Rua Victório Mazzini, 600 - Araçatuba/SP, 16012-710',
     // CONFIGURAR: frete. Preço null = combinado no WhatsApp. Prazos em dias úteis [mín, máx] (estimativa)
     SHIPPING: {
       LOCAL_CEPS: [[16000000, 16999999], [19000000, 19999999]], // Região 018 (Araçatuba, Pres. Prudente e região)
