@@ -1,0 +1,400 @@
+/*!
+ * Alex Premium 018 — db.js
+ * Configuração + camada de persistência modular: localStorage (demo) | Supabase Free | HostGator PHP/MySQL
+ */
+(function (global) {
+  'use strict';
+
+  /* ================== CONFIGURAÇÃO ================== */
+  const CONFIG = {
+    STORE_NAME: 'Alex Premium 018',
+    INSTAGRAM: 'alexpremium018',
+    // CONFIGURAR: WhatsApp da loja (55 + DDD + número, somente dígitos)
+    WHATSAPP: '5518991045869',
+    // CONFIGURAR: senha do painel admin (modo 'local' e 'php'; no 'supabase' é a senha do usuário ADMIN_EMAIL)
+    ADMIN_PASSWORD: 'alex018',
+    // CONFIGURAR: chave Pix enviada na mensagem de cobrança
+    PIX_KEY: 'sua-chave-pix@exemplo.com',
+    // 'paid'  = baixa de estoque ao marcar o pedido como Pago (padrão)
+    // 'order' = reserva/baixa de estoque no momento em que o cliente finaliza
+    STOCK_MODE: 'paid',
+    LOW_STOCK: 3,
+    // CONFIGURAR: 'local' (demo, dados só no navegador) | 'supabase' | 'php'
+    BACKEND: 'local',
+    // CONFIGURAR (BACKEND 'supabase'): Project URL + anon public key + e-mail do usuário admin criado em Authentication
+    SUPABASE_URL: 'https://SEU-PROJETO.supabase.co',
+    SUPABASE_KEY: 'SUA_ANON_PUBLIC_KEY',
+    ADMIN_EMAIL: 'admin@alexpremium018.com',
+    // CONFIGURAR (BACKEND 'php'): URL pública do api.php hospedado no HostGator
+    PHP_API_URL: 'https://seudominio.com.br/api.php'
+  };
+
+  /*
+   * SQL para Supabase (SQL Editor > New query > Run):
+   *
+   * create table products (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * create table orders   (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * create table events   (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * alter table products enable row level security;
+   * alter table orders   enable row level security;
+   * alter table events   enable row level security;
+   * create policy pub_read_products  on products for select using (true);
+   * create policy pub_insert_orders  on orders   for insert with check (true);
+   * create policy pub_insert_events  on events   for insert with check (true);
+   * create policy admin_products on products for all to authenticated using (true) with check (true);
+   * create policy admin_orders   on orders   for all to authenticated using (true) with check (true);
+   * create policy admin_events   on events   for all to authenticated using (true) with check (true);
+   * create or replace function reserve_stock(items jsonb) returns void
+   * language plpgsql security definer set search_path = public as $$
+   * declare it jsonb;
+   * begin
+   *   for it in select * from jsonb_array_elements(items) loop
+   *     update products set
+   *       data = data || jsonb_build_object(
+   *         'stock', greatest(0, coalesce((data->>'stock')::int, 0) - (it->>'qty')::int),
+   *         'sold',  coalesce((data->>'sold')::int, 0) + (it->>'qty')::int),
+   *       updated_at = now()
+   *     where id = it->>'productId';
+   *   end loop;
+   * end $$;
+   * grant execute on function reserve_stock(jsonb) to anon;
+   *
+   * Depois: Authentication > Users > Add user (ADMIN_EMAIL + senha) e, no admin, Backup > "Carregar produtos demo".
+   */
+
+  const KEYS = {
+    products: 'ap018_products',
+    orders: 'ap018_orders',
+    events: 'ap018_events',
+    seeded: 'ap018_seeded_v1',
+    session: 'ap018_admin_session'
+  };
+  const TABLES = ['products', 'orders', 'events'];
+  const MAX_EVENTS = 5000;
+
+  /* ================== PRODUTOS DEMO ================== */
+  const SEED = [
+    {
+      id: 'p001', name: 'Fone Bluetooth Pro ANC', category: 'Eletrônicos', tag: 'Mais vendido',
+      price: 189.9, oldPrice: 249.9, cost: 95, stock: 12, sold: 34, bestSeller: true, active: true,
+      variations: ['Preto', 'Branco'], image: '',
+      description: 'Cancelamento ativo de ruído, até 30h de bateria com o case, Bluetooth 5.3 e microfone para chamadas. Acompanha cabo USB-C.',
+      createdAt: '2026-01-01T10:00:00.000Z'
+    },
+    {
+      id: 'p002', name: 'Smartwatch Fit X8', category: 'Eletrônicos', tag: 'Lançamento',
+      price: 229.9, oldPrice: 299.9, cost: 120, stock: 3, sold: 21, bestSeller: true, active: true,
+      variations: ['Preto', 'Rosa', 'Prata'], image: '',
+      description: 'Tela AMOLED 1.9", monitor cardíaco e de sono, notificações do WhatsApp, à prova d’água IP68 e bateria para até 7 dias.',
+      createdAt: '2026-01-01T10:00:01.000Z'
+    },
+    {
+      id: 'p003', name: 'Perfume Importado Oud Gold 100ml', category: 'Perfumaria', tag: 'Importado',
+      price: 159.9, oldPrice: 199.9, cost: 70, stock: 8, sold: 27, bestSeller: true, active: true,
+      variations: ['Masculino', 'Feminino'], image: '',
+      description: 'Eau de Parfum de alta fixação com notas amadeiradas, âmbar e baunilha. Frasco premium de 100ml, ideal para presente.',
+      createdAt: '2026-01-01T10:00:02.000Z'
+    },
+    {
+      id: 'p004', name: 'Kit Potes Herméticos 10 peças', category: 'Casa & Utilidades', tag: 'Novo',
+      price: 89.9, oldPrice: 0, cost: 38, stock: 20, sold: 9, bestSeller: false, active: true,
+      variations: [], image: '',
+      description: 'Conjunto com 10 potes de vidro borossilicato com tampa hermética. Vai ao micro-ondas, freezer e lava-louças.',
+      createdAt: '2026-01-01T10:00:03.000Z'
+    },
+    {
+      id: 'p005', name: 'Mini Processador Elétrico USB', category: 'Casa & Utilidades', tag: 'Oferta',
+      price: 59.9, oldPrice: 79.9, cost: 22, stock: 2, sold: 15, bestSeller: false, active: true,
+      variations: ['Branco', 'Verde'], image: '',
+      description: 'Processador portátil recarregável via USB, 250ml, lâminas em inox. Pica alho, cebola, temperos e papinhas em segundos.',
+      createdAt: '2026-01-01T10:00:04.000Z'
+    },
+    {
+      id: 'p006', name: 'Carteira Masculina Couro Slim', category: 'Acessórios', tag: 'Premium',
+      price: 79.9, oldPrice: 0, cost: 30, stock: 15, sold: 6, bestSeller: false, active: true,
+      variations: ['Preta', 'Marrom'], image: '',
+      description: 'Couro legítimo, design slim com proteção RFID, 6 divisórias para cartões e compartimento para notas.',
+      createdAt: '2026-01-01T10:00:05.000Z'
+    }
+  ];
+
+  /* ================== UTILITÁRIOS ================== */
+  const U = {
+    CATEGORIES: ['Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios'],
+    STATUSES: ['Novo', 'Aguardando Pagamento', 'Pago', 'Enviado', 'Cancelado'],
+    money: v => (Number(v) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    uid: (p = 'id') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    digits: s => String(s ?? '').replace(/\D/g, ''),
+    num(v) {
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      let s = String(v ?? '').trim().replace(/[R$\s]/g, '');
+      if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    },
+    isOffer: p => Number(p.oldPrice) > Number(p.price),
+    margin: p => (Number(p.price) > 0 ? ((Number(p.price) - (Number(p.cost) || 0)) / Number(p.price)) * 100 : 0),
+    waPhone(s) {
+      let d = U.digits(s);
+      if (d.length === 10 || d.length === 11) d = '55' + d;
+      return d;
+    },
+    placeholder(p) {
+      const icons = { 'Eletrônicos': '🎧', 'Casa & Utilidades': '🏠', 'Perfumaria': '🌸', 'Acessórios': '⌚' };
+      const icon = icons[p && p.category] || '✨';
+      const name = String((p && p.name) || CONFIG.STORE_NAME).slice(0, 26).replace(/[<>&"']/g, '');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F172A"/><stop offset="1" stop-color="#1E293B"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><circle cx="300" cy="255" r="125" fill="none" stroke="#D4AF37" stroke-width="3" opacity=".55"/><text x="300" y="298" font-size="120" text-anchor="middle">${icon}</text><text x="300" y="470" font-family="Georgia,serif" font-size="30" font-weight="700" fill="#D4AF37" text-anchor="middle" letter-spacing="6">AP018</text><text x="300" y="515" font-family="Arial,sans-serif" font-size="24" fill="#CBD5E1" text-anchor="middle">${name}</text></svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    },
+    img: p => (p && p.image) || U.placeholder(p),
+    toCSV(rows, cols) {
+      const q = v => {
+        const s = v == null ? '' : String(v);
+        return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+      return '\uFEFF' + [cols.join(';'), ...rows.map(r => cols.map(c => q(r[c])).join(';'))].join('\r\n');
+    },
+    parseCSV(text) {
+      text = String(text || '').replace(/^\uFEFF/, '');
+      const first = text.split('\n')[0] || '';
+      const delim = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ';' : ',';
+      const rows = [];
+      let row = [], cell = '', inQ = false;
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (inQ) {
+          if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+          else cell += c;
+        } else if (c === '"') inQ = true;
+        else if (c === delim) { row.push(cell); cell = ''; }
+        else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+        else if (c !== '\r') cell += c;
+      }
+      if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+      const clean = rows.filter(r => r.some(x => String(x).trim() !== ''));
+      if (!clean.length) return [];
+      const head = clean[0].map(h => h.trim());
+      return clean.slice(1).map(r => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])));
+    },
+    download(name, content, type = 'application/json') {
+      const blob = new Blob([content], { type: type + ';charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+  };
+
+  function sessionGet() {
+    try {
+      const s = JSON.parse(sessionStorage.getItem(KEYS.session));
+      if (s && (!s.exp || s.exp > Date.now())) return s;
+    } catch (e) { /* sessão inválida */ }
+    return null;
+  }
+
+  async function applyStock(adapter, items, sign) {
+    const products = await adapter.list('products');
+    const changed = [];
+    const shortages = [];
+    (items || []).forEach(it => {
+      const p = products.find(x => x.id === it.productId);
+      if (!p) return;
+      const qty = Number(it.qty) || 0;
+      if (sign < 0 && (Number(p.stock) || 0) < qty) shortages.push(p.name);
+      p.stock = Math.max(0, (Number(p.stock) || 0) + sign * qty);
+      p.sold = Math.max(0, (Number(p.sold) || 0) - sign * qty);
+      p.updatedAt = new Date().toISOString();
+      if (!changed.includes(p)) changed.push(p);
+    });
+    if (changed.length) await adapter.upsert('products', changed);
+    return shortages;
+  }
+
+  /* ================== ADAPTER: localStorage ================== */
+  const LocalAdapter = {
+    name: 'local',
+    _r(t) { try { return JSON.parse(localStorage.getItem(KEYS[t])) || []; } catch (e) { return []; } },
+    _w(t, rows) { localStorage.setItem(KEYS[t], JSON.stringify(rows)); },
+    async list(t) { return this._r(t); },
+    async insert(t, row) {
+      const rows = this._r(t);
+      if (rows.some(r => r.id === row.id)) throw new Error('duplicate');
+      rows.push(row);
+      if (t === 'events' && rows.length > MAX_EVENTS) rows.splice(0, rows.length - MAX_EVENTS);
+      this._w(t, rows);
+      return row;
+    },
+    async upsert(t, row) {
+      const list = Array.isArray(row) ? row : [row];
+      const rows = this._r(t);
+      list.forEach(x => {
+        const i = rows.findIndex(r => r.id === x.id);
+        if (i >= 0) rows[i] = x; else rows.push(x);
+      });
+      this._w(t, rows);
+      return row;
+    },
+    async remove(t, id) { this._w(t, this._r(t).filter(r => r.id !== id)); },
+    async replace(t, rows) { this._w(t, rows); },
+    async reserve(items) { return applyStock(this, items, -1); },
+    async login(pw) { return pw === CONFIG.ADMIN_PASSWORD ? { token: 'local', exp: Date.now() + 12 * 3600 * 1000 } : null; }
+  };
+
+  /* ================== ADAPTER: Supabase (REST) ================== */
+  const SupabaseAdapter = {
+    name: 'supabase',
+    _h(extra = {}) {
+      const s = sessionGet();
+      const token = s && s.token !== 'local' ? s.token : CONFIG.SUPABASE_KEY;
+      return { apikey: CONFIG.SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...extra };
+    },
+    async _f(path, opts = {}) {
+      const r = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, '') + path, opts);
+      const txt = await r.text();
+      if (!r.ok) {
+        const e = new Error(`Supabase ${r.status}: ${txt}`);
+        e.auth = r.status === 401;
+        e.duplicate = r.status === 409;
+        throw e;
+      }
+      return txt ? JSON.parse(txt) : null;
+    },
+    async list(t) {
+      const rows = await this._f(`/rest/v1/${t}?select=data&order=updated_at.desc&limit=5000`, { headers: this._h() });
+      return (rows || []).map(r => r.data);
+    },
+    async insert(t, row) {
+      await this._f(`/rest/v1/${t}`, { method: 'POST', headers: this._h({ Prefer: 'return=minimal' }), body: JSON.stringify({ id: row.id, data: row }) });
+      return row;
+    },
+    async upsert(t, row) {
+      const list = (Array.isArray(row) ? row : [row]).map(x => ({ id: x.id, data: x, updated_at: new Date().toISOString() }));
+      await this._f(`/rest/v1/${t}?on_conflict=id`, { method: 'POST', headers: this._h({ Prefer: 'resolution=merge-duplicates,return=minimal' }), body: JSON.stringify(list) });
+      return row;
+    },
+    async remove(t, id) {
+      await this._f(`/rest/v1/${t}?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: this._h() });
+    },
+    async replace(t, rows) {
+      await this._f(`/rest/v1/${t}?id=not.is.null`, { method: 'DELETE', headers: this._h() });
+      if (rows.length) await this.upsert(t, rows);
+    },
+    async reserve(items) {
+      await this._f('/rest/v1/rpc/reserve_stock', {
+        method: 'POST', headers: this._h(),
+        body: JSON.stringify({ items: items.map(i => ({ productId: i.productId, qty: i.qty })) })
+      });
+      return [];
+    },
+    async login(pw) {
+      try {
+        const r = await this._f('/auth/v1/token?grant_type=password', {
+          method: 'POST',
+          headers: { apikey: CONFIG.SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: CONFIG.ADMIN_EMAIL, password: pw })
+        });
+        return r && r.access_token ? { token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 } : null;
+      } catch (e) { return null; }
+    }
+  };
+
+  /* ================== ADAPTER: HostGator PHP/MySQL (api.php) ================== */
+  const PhpAdapter = {
+    name: 'php',
+    async _f(action, body = null, table = '') {
+      const s = sessionGet();
+      const url = `${CONFIG.PHP_API_URL}?action=${action}${table ? `&table=${table}` : ''}`;
+      const r = await fetch(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { 'Content-Type': 'application/json', ...(s && s.token ? { 'X-Admin-Key': s.token } : {}) },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || data.error) {
+        const e = new Error(data.error || `HTTP ${r.status}`);
+        e.auth = r.status === 401;
+        e.duplicate = r.status === 409;
+        throw e;
+      }
+      return data;
+    },
+    async list(t) { return (await this._f('list', null, t)).rows || []; },
+    async insert(t, row) { await this._f('insert', { row }, t); return row; },
+    async upsert(t, row) { await this._f('upsert', { rows: Array.isArray(row) ? row : [row] }, t); return row; },
+    async remove(t, id) { await this._f('delete', { id }, t); },
+    async replace(t, rows) { await this._f('replace', { rows }, t); },
+    async reserve(items) { return (await this._f('reserve', { items })).shortages || []; },
+    async login(pw) {
+      try { await this._f('login', { key: pw }); return { token: pw, exp: Date.now() + 12 * 3600 * 1000 }; }
+      catch (e) { return null; }
+    }
+  };
+
+  const ADAPTERS = { local: LocalAdapter, supabase: SupabaseAdapter, php: PhpAdapter };
+  const A = ADAPTERS[CONFIG.BACKEND] || LocalAdapter;
+  const nowISO = () => new Date().toISOString();
+
+  /* ================== API PÚBLICA ================== */
+  const DB = {
+    backend: A.name,
+    KEYS,
+    async init() {
+      if (A.name === 'local' && !localStorage.getItem(KEYS.seeded)) {
+        await A.replace('products', SEED.map(p => ({ ...p, variations: [...p.variations] })));
+        localStorage.setItem(KEYS.seeded, '1');
+      }
+    },
+    async getProducts() {
+      const list = await A.list('products');
+      return list.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+    },
+    saveProduct(p) { p.updatedAt = nowISO(); if (!p.createdAt) p.createdAt = nowISO(); return A.upsert('products', p); },
+    upsertProducts(list) { return A.upsert('products', list); },
+    deleteProduct(id) { return A.remove('products', id); },
+    async getOrders() {
+      const list = await A.list('orders');
+      return list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    },
+    async createOrder(order) {
+      order.stockDeducted = CONFIG.STOCK_MODE === 'order';
+      await A.insert('orders', order);
+      if (order.stockDeducted) {
+        try { await A.reserve(order.items); } catch (e) { console.warn('Falha ao reservar estoque', e); }
+      }
+      return order;
+    },
+    saveOrder(o) { o.updatedAt = nowISO(); return A.upsert('orders', o); },
+    deleteOrder(id) { return A.remove('orders', id); },
+    getEvents() { return A.list('events'); },
+    track(type, productId) {
+      return A.insert('events', { id: U.uid('e'), type, productId, ts: nowISO() }).catch(() => {});
+    },
+    adjustStock(items, sign) { return applyStock(A, items, sign); },
+    async exportAll() {
+      const [products, orders, events] = await Promise.all(TABLES.map(t => A.list(t)));
+      return { app: 'alexpremium018', version: 1, backend: A.name, exportedAt: nowISO(), products, orders, events };
+    },
+    async importAll(data) {
+      for (const t of TABLES) if (Array.isArray(data[t])) await A.replace(t, data[t]);
+    },
+    seedProducts() { return A.upsert('products', SEED.map(p => ({ ...p, variations: [...p.variations], updatedAt: nowISO() }))); },
+    async resetLocal() {
+      TABLES.forEach(t => localStorage.removeItem(KEYS[t]));
+      localStorage.removeItem(KEYS.seeded);
+      await DB.init();
+    },
+    async login(pw) {
+      const s = await A.login(pw);
+      if (s) sessionStorage.setItem(KEYS.session, JSON.stringify(s));
+      return !!s;
+    },
+    logout() { sessionStorage.removeItem(KEYS.session); },
+    isAuthed() { return !!sessionGet(); }
+  };
+
+  global.AP = { CONFIG, DB, U };
+})(window);

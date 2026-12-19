@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Alex Premium 018 | Loja Oficial</title>
+  <meta name="description" content="Alex Premium 018 — eletrônicos, perfumaria, casa e acessórios. Peça pelo WhatsApp ou Instagram @alexpremium018.">
+  <meta name="theme-color" content="#0F172A">
+  <meta property="og:title" content="Alex Premium 018">
+  <meta property="og:description" content="Produtos premium com entrega na Região 018 e envio para todo o Brasil.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { bg: '#F8FAFC', ink: '#0F172A', gold: '#D4AF37', wa: '#25D366' },
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['"Playfair Display"', 'Georgia', 'serif'] }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-bg text-ink font-sans antialiased">
+
+  <!-- Header fixo -->
+  <header class="fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center gap-3">
+      <a href="./" class="shrink-0" aria-label="Alex Premium 018 - início">
+        <span class="monogram">AP<span class="text-gold">018</span></span>
+      </a>
+      <label class="relative flex-1">
+        <span class="sr-only">Buscar produtos</span>
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Buscar produtos..." autocomplete="off"
+               class="w-full h-10 pl-9 pr-3 rounded-full bg-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-gold">
+      </label>
+      <button id="cartBtn" class="relative w-11 h-11 shrink-0 rounded-full bg-ink text-white flex items-center justify-center" aria-label="Abrir carrinho">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>
+        <span id="cartBadge" class="badge hidden">0</span>
+      </button>
+    </div>
+    <nav id="cats" class="max-w-6xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar" aria-label="Categorias"></nav>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 pt-[124px] pb-28">
+    <section class="mb-4 rounded-2xl bg-ink text-white px-4 py-3 flex items-center gap-3 overflow-x-auto no-scrollbar text-xs font-semibold">
+      <span class="whitespace-nowrap">💬 Pedido direto no WhatsApp</span>
+      <span class="text-gold">•</span>
+      <span class="whitespace-nowrap">🚚 Entrega na Região 018</span>
+      <span class="text-gold">•</span>
+      <span class="whitespace-nowrap">📦 Correios para todo o Brasil</span>
+      <span class="text-gold">•</span>
+      <span class="whitespace-nowrap">⚡ Pix, Cartão ou Dinheiro</span>
+    </section>
+
+    <div class="flex items-end justify-between mb-3">
+      <h1 id="sectionTitle" class="text-lg font-extrabold tracking-tight">Todos os produtos</h1>
+      <span id="resultCount" class="text-xs text-slate-500"></span>
+    </div>
+
+    <div id="grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4" aria-live="polite"></div>
+
+    <div id="empty" class="hidden text-center py-16">
+      <p class="text-4xl mb-2">🔍</p>
+      <p class="font-semibold">Nenhum produto encontrado.</p>
+      <p class="text-sm text-slate-500 mt-1">Tente outra busca ou chame a gente no WhatsApp.</p>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 py-8 text-center text-sm text-slate-500 space-y-2">
+      <p><span class="monogram !h-8 !text-sm">AP<span class="text-gold">018</span></span></p>
+      <p class="font-semibold text-ink">Alex Premium 018</p>
+      <p>
+        <a id="igLink" class="underline decoration-gold underline-offset-4" target="_blank" rel="noopener">Instagram @alexpremium018</a>
+        · <a id="waFooter" class="underline decoration-gold underline-offset-4" target="_blank" rel="noopener">WhatsApp</a>
+      </p>
+      <p class="text-xs">© <span id="year"></span> Alex Premium 018. Preços e estoque sujeitos a alteração.</p>
+    </div>
+  </footer>
+
+  <!-- WhatsApp flutuante -->
+  <a id="waFloat" target="_blank" rel="noopener" aria-label="Falar no WhatsApp"
+     class="fixed right-4 bottom-[calc(20px+env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full btn-wa shadow-lg">
+    <svg class="w-7 h-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2Zm5.8 14.03c-.24.68-1.42 1.3-1.95 1.35-.5.05-.97.23-3.27-.68-2.77-1.09-4.52-3.92-4.66-4.1-.13-.18-1.11-1.48-1.11-2.82 0-1.34.7-2 .95-2.27.24-.27.53-.34.71-.34h.51c.16 0 .38-.06.6.46.23.55.77 1.89.84 2.03.07.14.11.3.02.48-.09.18-.14.3-.27.46-.14.16-.29.36-.41.48-.14.14-.28.29-.12.56.16.27.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.27.14.43.11.59-.07.16-.18.68-.79.86-1.07.18-.27.36-.23.6-.14.25.09 1.57.74 1.84.88.27.14.45.2.52.32.07.11.07.66-.17 1.33Z"/></svg>
+  </a>
+
+  <!-- Modal de produto -->
+  <div id="productModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Detalhes do produto">
+    <div class="absolute inset-0 bg-ink/60" data-close-modal></div>
+    <div id="modalBody" class="sheet"></div>
+  </div>
+
+  <!-- Modal de sucesso -->
+  <div id="successModal" class="fixed inset-0 z-[60] hidden" role="dialog" aria-modal="true" aria-label="Pedido enviado">
+    <div class="absolute inset-0 bg-ink/60" data-close-success></div>
+    <div class="sheet p-6 text-center md:!w-[420px]">
+      <div class="mx-auto w-16 h-16 rounded-full bg-wa/15 text-wa flex items-center justify-center text-3xl mb-3">✓</div>
+      <h2 class="text-xl font-extrabold">Pedido registrado!</h2>
+      <p class="text-sm text-slate-500 mt-1">Código do seu pedido</p>
+      <p id="successCode" class="text-2xl font-black tracking-wider text-ink mt-1"></p>
+      <p class="text-sm text-slate-600 mt-3">Envie a mensagem no WhatsApp para confirmarmos seu pedido.</p>
+      <a id="successWa" target="_blank" rel="noopener" class="btn-wa w-full h-12 mt-5">Abrir WhatsApp</a>
+      <button class="btn-ghost w-full h-11 mt-2" data-close-success>Continuar comprando</button>
+    </div>
+  </div>
+
+  <!-- Drawer do carrinho -->
+  <div id="cartDrawer" class="fixed inset-0 z-50 pointer-events-none" aria-hidden="true">
+    <div id="cartOverlay" class="absolute inset-0 bg-ink/50 opacity-0 transition-opacity duration-200" data-close-cart></div>
+    <aside id="cartPanel" class="absolute right-0 top-0 h-full w-full max-w-md bg-white translate-x-full transition-transform duration-300 flex flex-col" role="dialog" aria-label="Carrinho">
+      <div class="h-16 px-4 flex items-center justify-between border-b border-slate-200 shrink-0">
+        <h2 class="text-lg font-extrabold">Seu carrinho <span id="cartCount" class="text-slate-400 font-semibold text-sm"></span></h2>
+        <button class="w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center text-2xl" data-close-cart aria-label="Fechar carrinho">×</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto">
+        <div id="cartItems" class="p-4 space-y-3"></div>
+        <div id="upsell" class="px-4 pb-2"></div>
+
+        <form id="checkoutForm" class="p-4 border-t border-slate-100 space-y-3" novalidate>
+          <h3 class="font-bold">Dados para o pedido</h3>
+          <div>
+            <label class="label" for="fName">Nome completo *</label>
+            <input id="fName" name="name" class="field" autocomplete="name" required>
+          </div>
+          <div>
+            <label class="label" for="fPhone">WhatsApp com DDD *</label>
+            <input id="fPhone" name="phone" class="field" type="tel" inputmode="tel" autocomplete="tel" placeholder="(18) 99999-9999" required>
+          </div>
+          <div>
+            <span class="label">Pagamento *</span>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="opt"><input type="radio" name="payment" value="Pix" checked><span>Pix</span></label>
+              <label class="opt"><input type="radio" name="payment" value="Cartão"><span>Cartão</span></label>
+              <label class="opt"><input type="radio" name="payment" value="Dinheiro"><span>Dinheiro</span></label>
+            </div>
+          </div>
+          <div>
+            <span class="label">Entrega *</span>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="opt"><input type="radio" name="delivery" value="Retirada" checked><span>Retirada</span></label>
+              <label class="opt"><input type="radio" name="delivery" value="Região 018"><span>Região 018</span></label>
+              <label class="opt"><input type="radio" name="delivery" value="Correios"><span>Correios</span></label>
+            </div>
+          </div>
+          <div id="cepWrap" class="hidden">
+            <label class="label" for="fCep">CEP *</label>
+            <input id="fCep" name="cep" class="field" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9">
+          </div>
+          <div id="addrWrap" class="hidden">
+            <label class="label" for="fAddress">Endereço completo (rua, nº, bairro, cidade) *</label>
+            <input id="fAddress" name="address" class="field" autocomplete="street-address">
+          </div>
+          <div>
+            <label class="label" for="fNote">Observação</label>
+            <textarea id="fNote" name="note" rows="2" class="field" placeholder="Ex.: ponto de referência, horário, troco para..."></textarea>
+          </div>
+        </form>
+      </div>
+
+      <div class="border-t border-slate-200 p-4 space-y-3 shrink-0 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <div class="flex items-center justify-between text-sm">
+          <span class="text-slate-500">Subtotal</span>
+          <span id="cartSubtotal" class="text-lg font-extrabold">R$ 0,00</span>
+        </div>
+        <p id="shipNote" class="text-xs text-slate-500">Retirada sem custo.</p>
+        <button id="checkoutBtn" type="submit" form="checkoutForm" class="btn-wa w-full h-14 text-base" disabled>
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91A9.86 9.86 0 0 0 12.04 2Z"/></svg>
+          Finalizar pelo WhatsApp
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="db.js"></script>
+  <script src="store.js"></script>
+</body>
+</html>

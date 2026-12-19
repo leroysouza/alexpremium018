@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Painel | Alex Premium 018</title>
+  <meta name="theme-color" content="#0F172A">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: { bg: '#F8FAFC', ink: '#0F172A', gold: '#D4AF37', wa: '#25D366' },
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['"Playfair Display"', 'Georgia', 'serif'] }
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-bg text-ink font-sans antialiased">
+
+  <!-- Login -->
+  <section id="loginView" class="min-h-screen flex items-center justify-center p-4">
+    <form id="loginForm" class="w-full max-w-sm bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-4">
+      <div class="text-center space-y-2">
+        <span class="monogram">AP<span class="text-gold">018</span></span>
+        <h1 class="text-xl font-extrabold">Painel de Gerenciamento</h1>
+        <p class="text-sm text-slate-500">Acesso restrito</p>
+      </div>
+      <div>
+        <label class="label" for="loginPass">Senha</label>
+        <input id="loginPass" type="password" class="field" autocomplete="current-password" required>
+      </div>
+      <p id="loginError" class="hidden text-sm text-red-600 font-semibold">Senha incorreta.</p>
+      <button class="btn-primary w-full h-12" type="submit">Entrar</button>
+      <a href="index.html" class="block text-center text-sm text-slate-500 underline">Voltar à loja</a>
+    </form>
+  </section>
+
+  <!-- App -->
+  <div id="appView" class="hidden min-h-screen">
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <div class="max-w-7xl mx-auto px-4 h-16 flex items-center gap-3">
+        <span class="monogram">AP<span class="text-gold">018</span></span>
+        <div class="hidden sm:block">
+          <p class="font-extrabold leading-tight">Painel</p>
+          <p class="text-xs text-slate-500">Backend: <span id="backendName" class="font-semibold"></span></p>
+        </div>
+        <div class="flex-1"></div>
+        <button id="refreshBtn" class="btn-ghost h-10 px-3 text-sm" title="Atualizar dados">⟳ <span class="hidden sm:inline">Atualizar</span></button>
+        <a href="index.html" target="_blank" class="btn-ghost h-10 px-3 text-sm">🛍️ <span class="hidden sm:inline">Ver loja</span></a>
+        <button id="logoutBtn" class="btn-primary h-10 px-3 text-sm">Sair</button>
+      </div>
+      <nav id="tabs" class="max-w-7xl mx-auto px-4 pb-3 flex gap-2 overflow-x-auto no-scrollbar">
+        <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
+        <button class="tab-btn" data-tab="orders">🧾 Pedidos <span id="newBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
+        <button class="tab-btn" data-tab="products">📦 Produtos</button>
+        <button class="tab-btn" data-tab="backup">💾 Backup</button>
+      </nav>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-5 pb-24">
+      <!-- Dashboard -->
+      <section id="tab-dashboard" class="space-y-5">
+        <div id="kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="kpi lg:col-span-2">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-bold">Vendas por categoria</h2>
+              <span class="text-xs text-slate-500">Pedidos pagos/enviados</span>
+            </div>
+            <div class="h-64"><canvas id="chartCat"></canvas></div>
+          </div>
+          <div class="kpi">
+            <h2 class="font-bold mb-3">⚠️ Estoque baixo</h2>
+            <div id="lowStock" class="space-y-2"></div>
+          </div>
+        </div>
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="kpi lg:col-span-2">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-bold">Últimos 7 dias</h2>
+              <span class="text-xs text-slate-500">Pedidos válidos (R$)</span>
+            </div>
+            <div class="h-56"><canvas id="chartDays"></canvas></div>
+          </div>
+          <div class="kpi">
+            <h2 class="font-bold mb-3">Pedidos por status</h2>
+            <div class="h-56"><canvas id="chartStatus"></canvas></div>
+          </div>
+        </div>
+        <div class="kpi">
+          <h2 class="font-bold mb-3">🔎 Desempenho por produto</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="text-left text-xs text-slate-500 border-b border-slate-200">
+                <tr><th class="py-2 pr-3">Produto</th><th class="py-2 px-2 text-right">Visualiz.</th><th class="py-2 px-2 text-right">Cliques</th><th class="py-2 px-2 text-right">Carrinho</th><th class="py-2 px-2 text-right">Vendidos</th><th class="py-2 px-2 text-right">CTR</th><th class="py-2 pl-2 text-right">Estoque</th></tr>
+              </thead>
+              <tbody id="perfTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pedidos -->
+      <section id="tab-orders" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="orderSearch" type="search" class="field !h-10 flex-1 min-w-[200px]" placeholder="Buscar por código, cliente ou telefone...">
+          <select id="orderStatusFilter" class="field !h-10 !w-auto">
+            <option value="">Todos os status</option>
+          </select>
+          <div class="flex bg-white border border-slate-200 rounded-xl p-1">
+            <button class="tab-btn !h-8" data-view="kanban">Kanban</button>
+            <button class="tab-btn !h-8" data-view="list">Lista</button>
+          </div>
+        </div>
+        <div id="ordersWrap"></div>
+      </section>
+
+      <!-- Produtos -->
+      <section id="tab-products" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="productSearch" type="search" class="field !h-10 flex-1 min-w-[200px]" placeholder="Buscar produto...">
+          <select id="productCatFilter" class="field !h-10 !w-auto">
+            <option value="">Todas as categorias</option>
+          </select>
+          <button id="newProductBtn" class="btn-primary h-10 px-4 text-sm">+ Novo produto</button>
+        </div>
+        <div id="productsList" class="space-y-2"></div>
+      </section>
+
+      <!-- Backup -->
+      <section id="tab-backup" class="hidden space-y-4">
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="kpi space-y-3">
+            <h2 class="font-bold">Exportar</h2>
+            <p class="text-sm text-slate-500">Backup completo em JSON ou planilhas CSV (abrem no Excel/Google Sheets e importam no MySQL).</p>
+            <div class="flex flex-wrap gap-2">
+              <button class="btn-primary h-10 px-4 text-sm" data-export="json">⬇ JSON completo</button>
+              <button class="btn-ghost h-10 px-4 text-sm" data-export="products">⬇ CSV Produtos</button>
+              <button class="btn-ghost h-10 px-4 text-sm" data-export="orders">⬇ CSV Pedidos</button>
+            </div>
+          </div>
+          <div class="kpi space-y-3">
+            <h2 class="font-bold">Importar</h2>
+            <p class="text-sm text-slate-500">JSON substitui todos os dados. CSV de produtos atualiza/adiciona pelo campo <code>id</code>.</p>
+            <div class="flex flex-wrap gap-2">
+              <label class="btn-primary h-10 px-4 text-sm cursor-pointer">⬆ Importar JSON<input id="importJson" type="file" accept=".json,application/json" class="hidden"></label>
+              <label class="btn-ghost h-10 px-4 text-sm cursor-pointer">⬆ Importar CSV Produtos<input id="importCsv" type="file" accept=".csv,text/csv" class="hidden"></label>
+            </div>
+          </div>
+          <div class="kpi space-y-3 md:col-span-2">
+            <h2 class="font-bold">Dados de demonstração</h2>
+            <p class="text-sm text-slate-500">"Carregar produtos demo" adiciona/atualiza os 6 produtos de exemplo. "Zerar dados" apaga tudo do navegador (somente modo local).</p>
+            <div class="flex flex-wrap gap-2">
+              <button id="seedBtn" class="btn-ghost h-10 px-4 text-sm">Carregar produtos demo</button>
+              <button id="resetBtn" class="btn-ghost h-10 px-4 text-sm !text-red-600">Zerar dados (local)</button>
+            </div>
+            <p id="backendInfo" class="text-xs text-slate-500"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal produto -->
+  <div id="productModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Produto">
+    <div class="absolute inset-0 bg-ink/60" data-close></div>
+    <form id="productForm" class="sheet p-5 space-y-3 md:!w-[640px]" novalidate>
+      <div class="flex items-center justify-between">
+        <h2 id="productFormTitle" class="text-lg font-extrabold">Produto</h2>
+        <button type="button" class="w-10 h-10 rounded-full hover:bg-slate-100 text-2xl" data-close aria-label="Fechar">×</button>
+      </div>
+      <input type="hidden" name="id">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2">
+          <label class="label" for="pfName">Nome *</label>
+          <input id="pfName" name="pname" class="field" required>
+        </div>
+        <div>
+          <label class="label" for="pfCat">Categoria *</label>
+          <select id="pfCat" name="category" class="field"></select>
+        </div>
+        <div>
+          <label class="label" for="pfTag">Tag (selo)</label>
+          <input id="pfTag" name="tag" class="field" placeholder="Ex.: Oferta, Novo">
+        </div>
+        <div>
+          <label class="label" for="pfPrice">Preço de venda (R$) *</label>
+          <input id="pfPrice" name="price" class="field" inputmode="decimal" required>
+        </div>
+        <div>
+          <label class="label" for="pfOld">Preço antigo (R$)</label>
+          <input id="pfOld" name="oldPrice" class="field" inputmode="decimal" placeholder="Riscado na vitrine">
+        </div>
+        <div>
+          <label class="label" for="pfCost">Custo (R$)</label>
+          <input id="pfCost" name="cost" class="field" inputmode="decimal">
+        </div>
+        <div>
+          <label class="label" for="pfStock">Estoque *</label>
+          <input id="pfStock" name="stock" class="field" type="number" min="0" step="1" required>
+        </div>
+        <div class="col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3 flex flex-wrap items-center gap-3 text-sm">
+          <span>Margem: <b id="pfMargin">0%</b></span>
+          <span>Lucro/un.: <b id="pfProfit">R$ 0,00</b></span>
+          <span class="flex items-center gap-2 ml-auto">
+            <input id="pfTargetMargin" class="field !h-9 !w-20" inputmode="decimal" placeholder="40">
+            <button type="button" id="pfApplyMargin" class="btn-ghost h-9 px-3 text-xs">Calcular preço p/ margem %</button>
+          </span>
+        </div>
+        <div class="col-span-2">
+          <label class="label" for="pfVars">Variações (separadas por vírgula)</label>
+          <input id="pfVars" name="variations" class="field" placeholder="Preto, Branco, Azul">
+        </div>
+        <div class="col-span-2">
+          <label class="label" for="pfImg">Imagem (URL) ou envie um arquivo</label>
+          <div class="flex gap-2">
+            <input id="pfImg" name="image" class="field" placeholder="https://...">
+            <label class="btn-ghost h-11 px-3 text-sm cursor-pointer shrink-0">📷 Arquivo<input id="pfFile" type="file" accept="image/*" class="hidden"></label>
+          </div>
+          <img id="pfPreview" alt="Pré-visualização" class="mt-2 w-24 h-24 rounded-xl object-cover bg-slate-100">
+        </div>
+        <div class="col-span-2">
+          <label class="label" for="pfDesc">Descrição</label>
+          <textarea id="pfDesc" name="description" rows="3" class="field"></textarea>
+        </div>
+        <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="active" class="w-4 h-4 accent-ink"> Ativo na vitrine</label>
+        <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="bestSeller" class="w-4 h-4 accent-ink"> Destaque "Mais Vendidos"</label>
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="button" class="btn-ghost h-11 px-4 flex-1" data-close>Cancelar</button>
+        <button type="submit" class="btn-primary h-11 px-4 flex-1">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Modal pedido -->
+  <div id="orderModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Pedido">
+    <div class="absolute inset-0 bg-ink/60" data-close></div>
+    <div id="orderModalBody" class="sheet p-5 md:!w-[600px]"></div>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="db.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
