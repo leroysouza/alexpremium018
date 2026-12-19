@@ -25,7 +25,7 @@
     };
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body class="bg-bg text-ink font-sans antialiased">
 
@@ -267,6 +267,11 @@
           <img id="pfPreview" alt="Pré-visualização" class="mt-2 w-24 h-24 rounded-xl object-cover bg-slate-100">
         </div>
         <div class="col-span-2">
+          <label class="label" for="pfImages">Fotos extras da galeria (uma URL por linha)</label>
+          <textarea id="pfImages" name="images" rows="2" class="field" placeholder="https://..."></textarea>
+          <label class="btn-ghost h-9 px-3 text-xs cursor-pointer mt-2">📷 Adicionar fotos<input id="pfFiles" type="file" accept="image/*" multiple class="hidden"></label>
+        </div>
+        <div class="col-span-2">
           <label class="label" for="pfDesc">Descrição</label>
           <textarea id="pfDesc" name="description" rows="3" class="field"></textarea>
         </div>
@@ -289,7 +294,7 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="db.js?v=4"></script>
-  <script src="admin.js?v=5"></script>
+  <script src="admin.js?v=6"></script>
   <script src="marketplace.js?v=4"></script>
 </body>
 </html>

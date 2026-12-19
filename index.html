@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Alex Premium 018 | Loja Oficial</title>
+  <title>Alex Premium 018 | Eletrônicos, Perfumaria, Casa e Acessórios</title>
   <meta name="description" content="Alex Premium 018 — eletrônicos, perfumaria, casa e acessórios. Peça pelo WhatsApp ou Instagram @alexpremium018.">
   <meta name="theme-color" content="#0F172A">
   <link rel="manifest" href="manifest.webmanifest">
@@ -26,7 +26,7 @@
       }
     };
   </script>
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body class="bg-bg text-ink font-sans antialiased">
 
@@ -54,40 +54,102 @@
   </header>
 
   <main class="max-w-6xl mx-auto px-4 pt-[124px] pb-28">
-    <section class="mb-4 rounded-2xl bg-ink text-white px-4 py-3 flex items-center gap-3 overflow-x-auto no-scrollbar text-xs font-semibold">
-      <span class="whitespace-nowrap">💬 Pedido direto no WhatsApp</span>
-      <span class="text-gold">•</span>
-      <span class="whitespace-nowrap">🚚 Entrega na Região 018</span>
-      <span class="text-gold">•</span>
-      <span class="whitespace-nowrap">📦 Correios para todo o Brasil</span>
-      <span class="text-gold">•</span>
-      <span class="whitespace-nowrap">⚡ Pix, Cartão ou Dinheiro</span>
-    </section>
+    <!-- Home (some ao buscar/filtrar) -->
+    <div id="home">
+      <section class="relative overflow-hidden rounded-3xl bg-ink text-white px-6 py-8 md:px-10 md:py-12 mb-4">
+        <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full border-[18px] border-gold/20" aria-hidden="true"></div>
+        <div class="absolute right-10 bottom-[-60px] w-40 h-40 rounded-full bg-gold/10" aria-hidden="true"></div>
+        <p class="text-gold text-xs font-bold tracking-[.25em] uppercase">Alex Premium 018</p>
+        <h1 class="font-display text-3xl md:text-5xl leading-tight mt-2 max-w-xl">Produtos premium com <span class="text-gold">preço justo</span> e entrega rápida.</h1>
+        <p class="text-slate-300 text-sm md:text-base mt-3 max-w-lg">Eletrônicos, perfumaria, casa e acessórios. Escolha, finalize pelo WhatsApp e receba na Região 018 ou em todo o Brasil.</p>
+        <div class="flex flex-wrap gap-2 mt-5">
+          <a href="#catalogo" class="btn-primary !bg-gold !text-ink h-11 px-5 text-sm">Ver produtos</a>
+          <button class="btn-ghost !bg-transparent !text-white !border-white/30 h-11 px-5 text-sm" data-cat-go="Ofertas">🏷️ Ofertas do dia</button>
+        </div>
+      </section>
 
-    <div class="flex items-end justify-between mb-3">
-      <h1 id="sectionTitle" class="text-lg font-extrabold tracking-tight">Todos os produtos</h1>
-      <span id="resultCount" class="text-xs text-slate-500"></span>
+      <section class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-6 text-xs">
+        <div class="card !flex-row items-center gap-2 p-3"><span class="text-xl">💬</span><span><b class="block text-ink">Compra pelo WhatsApp</b><span class="text-slate-500">atendimento humano</span></span></div>
+        <div class="card !flex-row items-center gap-2 p-3"><span class="text-xl">🚚</span><span><b class="block text-ink">Entrega Região 018</b><span class="text-slate-500">rápida e combinada</span></span></div>
+        <div class="card !flex-row items-center gap-2 p-3"><span class="text-xl">📦</span><span><b class="block text-ink">Correios</b><span class="text-slate-500">para todo o Brasil</span></span></div>
+        <div class="card !flex-row items-center gap-2 p-3"><span class="text-xl">⚡</span><span><b class="block text-ink">Pix, Cartão, Dinheiro</b><span class="text-slate-500">você escolhe</span></span></div>
+      </section>
+
+      <section id="railBest" class="mb-6"></section>
+      <section id="railOffers" class="mb-6"></section>
+    </div>
+
+    <div id="catalogo" class="flex flex-wrap items-end justify-between gap-2 mb-3 scroll-mt-32">
+      <div>
+        <h2 id="sectionTitle" class="text-lg font-extrabold tracking-tight">Todos os produtos</h2>
+        <span id="resultCount" class="text-xs text-slate-500"></span>
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-500">Ordenar
+        <select id="sortSel" class="field !h-9 !w-auto !text-xs">
+          <option value="relevance">Relevância</option>
+          <option value="best">Mais vendidos</option>
+          <option value="priceAsc">Menor preço</option>
+          <option value="priceDesc">Maior preço</option>
+          <option value="discount">Maior desconto</option>
+          <option value="new">Novidades</option>
+        </select>
+      </label>
     </div>
 
     <div id="grid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4" aria-live="polite"></div>
 
     <div id="empty" class="hidden text-center py-16">
       <p class="text-4xl mb-2">🔍</p>
-      <p class="font-semibold">Nenhum produto encontrado.</p>
+      <p id="emptyText" class="font-semibold">Nenhum produto encontrado.</p>
       <p class="text-sm text-slate-500 mt-1">Tente outra busca ou chame a gente no WhatsApp.</p>
     </div>
+
+    <!-- Como comprar -->
+    <section id="como-comprar" class="mt-12 scroll-mt-32">
+      <h2 class="text-lg font-extrabold mb-3">Como comprar</h2>
+      <ol class="grid md:grid-cols-4 gap-3 text-sm">
+        <li class="card p-4"><span class="text-gold font-black text-2xl">1</span><p class="font-bold mt-1">Escolha</p><p class="text-slate-500">Adicione os produtos ao carrinho e escolha a variação.</p></li>
+        <li class="card p-4"><span class="text-gold font-black text-2xl">2</span><p class="font-bold mt-1">Preencha</p><p class="text-slate-500">Nome, WhatsApp, pagamento e forma de entrega.</p></li>
+        <li class="card p-4"><span class="text-gold font-black text-2xl">3</span><p class="font-bold mt-1">Envie</p><p class="text-slate-500">O pedido vai pronto para o nosso WhatsApp com o código #AP.</p></li>
+        <li class="card p-4"><span class="text-gold font-black text-2xl">4</span><p class="font-bold mt-1">Receba</p><p class="text-slate-500">Confirmamos, você paga e a gente entrega ou envia.</p></li>
+      </ol>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="mt-12 scroll-mt-32">
+      <h2 class="text-lg font-extrabold mb-3">Perguntas frequentes</h2>
+      <div class="space-y-2 text-sm">
+        <details class="card p-4"><summary class="font-semibold cursor-pointer">Quais as formas de pagamento?</summary><p class="text-slate-600 mt-2">Pix, cartão (débito/crédito) ou dinheiro na retirada/entrega. Os detalhes são confirmados pelo WhatsApp.</p></details>
+        <details class="card p-4"><summary class="font-semibold cursor-pointer">Vocês entregam na minha cidade?</summary><p class="text-slate-600 mt-2">Entregamos na Região 018 (frete combinado no WhatsApp) e enviamos pelos Correios para todo o Brasil, com frete calculado pelo CEP.</p></details>
+        <details class="card p-4"><summary class="font-semibold cursor-pointer">Posso retirar pessoalmente?</summary><p class="text-slate-600 mt-2">Sim. Escolha "Retirada" no carrinho e combinamos o local e o horário pelo WhatsApp, sem custo de frete.</p></details>
+        <details class="card p-4"><summary class="font-semibold cursor-pointer">Os produtos têm garantia?</summary><p class="text-slate-600 mt-2">Todos os produtos são novos. Em caso de defeito, fale com a gente pelo WhatsApp com o código do pedido que resolvemos a troca.</p></details>
+        <details class="card p-4"><summary class="font-semibold cursor-pointer">Como uso um cupom de desconto?</summary><p class="text-slate-600 mt-2">Digite o código no carrinho e toque em "Aplicar". O desconto aparece no total e segue junto com o pedido.</p></details>
+      </div>
+    </section>
   </main>
 
-  <footer class="bg-white border-t border-slate-200">
-    <div class="max-w-6xl mx-auto px-4 py-8 text-center text-sm text-slate-500 space-y-2">
-      <p><span class="monogram !h-8 !text-sm">AP<span class="text-gold">018</span></span></p>
-      <p class="font-semibold text-ink">Alex Premium 018</p>
-      <p>
-        <a id="igLink" class="underline decoration-gold underline-offset-4" target="_blank" rel="noopener">Instagram @alexpremium018</a>
-        · <a id="waFooter" class="underline decoration-gold underline-offset-4" target="_blank" rel="noopener">WhatsApp</a>
-      </p>
-      <p class="text-xs">© <span id="year"></span> Alex Premium 018. Preços e estoque sujeitos a alteração.</p>
+  <footer class="bg-ink text-slate-300">
+    <div class="max-w-6xl mx-auto px-4 py-10 grid md:grid-cols-4 gap-6 text-sm">
+      <div class="md:col-span-2 space-y-2">
+        <span class="monogram !shadow-[inset_0_0_0_1.5px_#D4AF37]">AP<span class="text-gold">018</span></span>
+        <p class="text-white font-bold">Alex Premium 018</p>
+        <p>Produtos selecionados com atendimento próximo pelo WhatsApp e Instagram. Região 018 e todo o Brasil.</p>
+      </div>
+      <div class="space-y-2">
+        <p class="text-white font-bold">Loja</p>
+        <p><a href="#catalogo" class="hover:text-gold">Produtos</a></p>
+        <p><button class="hover:text-gold" data-cat-go="Ofertas">Ofertas</button></p>
+        <p><a href="#como-comprar" class="hover:text-gold">Como comprar</a></p>
+        <p><a href="#faq" class="hover:text-gold">Perguntas frequentes</a></p>
+      </div>
+      <div class="space-y-2">
+        <p class="text-white font-bold">Atendimento</p>
+        <p><a id="waFooter" class="hover:text-gold" target="_blank" rel="noopener">💬 WhatsApp</a></p>
+        <p><a id="igLink" class="hover:text-gold" target="_blank" rel="noopener">📸 @alexpremium018</a></p>
+        <p>💳 Pix · Cartão · Dinheiro</p>
+      </div>
     </div>
+    <p class="text-center text-xs text-slate-500 pb-8">© <span id="year"></span> Alex Premium 018. Preços e estoque sujeitos a alteração.</p>
   </footer>
 
   <!-- WhatsApp flutuante -->
@@ -203,6 +265,6 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script src="db.js?v=4"></script>
-  <script src="store.js?v=4"></script>
+  <script src="store.js?v=5"></script>
 </body>
 </html>

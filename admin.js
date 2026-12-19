@@ -480,6 +480,7 @@
     el.stock.value = p ? p.stock : 0;
     el.variations.value = (p?.variations || []).join(', ');
     el.image.value = p?.image || '';
+    el.images.value = (p?.images || []).join('\n');
     el.description.value = p?.description || '';
     el.active.checked = p ? p.active !== false : true;
     el.bestSeller.checked = !!p?.bestSeller;
@@ -527,6 +528,7 @@
       tag: el.tag.value.trim(),
       stock: Math.max(0, parseInt(el.stock.value, 10) || 0),
       variations: el.variations.value.split(',').map(s => s.trim()).filter(Boolean),
+      images: el.images.value.split('\n').map(s => s.trim()).filter(Boolean),
       description: el.description.value.trim(),
       active: el.active.checked,
       bestSeller: el.bestSeller.checked
@@ -648,7 +650,7 @@
   }
 
   /* ================== BACKUP ================== */
-  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'active', 'bestSeller', 'image', 'description', 'createdAt'];
+  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'active', 'bestSeller', 'image', 'images', 'description', 'createdAt'];
   const OCOLS = ['id', 'createdAt', 'status', 'customer', 'phone', 'payment', 'delivery', 'cep', 'address', 'items', 'subtotal', 'coupon', 'discount', 'total', 'note', 'tracking', 'adminNote', 'stockDeducted'];
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
@@ -662,7 +664,7 @@
       if (kind === 'json') {
         U.download(`ap018-backup-${stamp()}.json`, JSON.stringify(await DB.exportAll(), null, 2));
       } else if (kind === 'products') {
-        const rows = S.products.map(p => ({ ...p, variations: (p.variations || []).join('|') }));
+        const rows = S.products.map(p => ({ ...p, variations: (p.variations || []).join('|'), images: (p.images || []).join('|') }));
         U.download(`ap018-produtos-${stamp()}.csv`, U.toCSV(rows, PCOLS), 'text/csv');
       } else {
         const rows = S.orders.map(o => ({
@@ -707,6 +709,7 @@
           active: r.active === undefined || r.active === '' ? true : bool(r.active),
           bestSeller: bool(r.bestSeller),
           image: r.image || '',
+          images: String(r.images || '').split('|').map(s => s.trim()).filter(Boolean),
           description: r.description || '',
           createdAt: r.createdAt || existing?.createdAt || new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -853,6 +856,16 @@
       if (!cost || m <= 0 || m >= 100) return toast('Informe custo e margem entre 1 e 99%.');
       pf.elements.price.value = (Math.ceil((cost / (1 - m / 100)) * 10) / 10 - 0.01).toFixed(2).replace('.', ',');
       updateMargin();
+    });
+    $('#pfFiles').addEventListener('change', async e => {
+      const files = [...e.target.files].slice(0, 6);
+      try {
+        const urls = await Promise.all(files.map(resizeImage));
+        const cur = pf.elements.images.value.trim();
+        pf.elements.images.value = [cur, ...urls].filter(Boolean).join('\n');
+        toast(`${urls.length} foto(s) adicionada(s)`);
+      } catch (err) { toast('Não foi possível ler as imagens.'); }
+      e.target.value = '';
     });
     $('#pfFile').addEventListener('change', async e => {
       const file = e.target.files[0];

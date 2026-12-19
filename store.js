@@ -5,11 +5,12 @@
   'use strict';
   const { CONFIG, DB, U } = window.AP;
 
-  const CATS = ['Todos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Ofertas'];
+  const CATS = ['Todos', 'Favoritos', 'Mais Vendidos', 'Eletrônicos', 'Casa & Utilidades', 'Perfumaria', 'Acessórios', 'Ofertas'];
   const CART_KEY = 'ap018_cart';
   const CUSTOMER_KEY = 'ap018_customer';
   const SEEN_KEY = 'ap018_seen';
   const COUPON_KEY = 'ap018_coupon';
+  const FAV_KEY = 'ap018_favs';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -17,7 +18,7 @@
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  const S = { products: [], cat: 'Todos', q: '', cart: load(CART_KEY, []), modalQty: 1, coupon: load(COUPON_KEY, null) };
+  const S = { products: [], cat: 'Todos', q: '', cart: load(CART_KEY, []), modalQty: 1, coupon: load(COUPON_KEY, null), sort: 'relevance', favs: load(FAV_KEY, []) };
   const byId = id => S.products.find(p => p.id === id);
   const seen = new Set(JSON.parse(sessionStorage.getItem(SEEN_KEY) || '[]'));
 
@@ -63,15 +64,41 @@
       const q = norm(S.q);
       list = list.filter(p => norm([p.name, p.category, p.tag, p.description, (p.variations || []).join(' ')].join(' ')).includes(q));
     }
-    if (S.cat === 'Mais Vendidos') {
+    if (S.cat === 'Favoritos') {
+      list = list.filter(p => S.favs.includes(p.id));
+    } else if (S.cat === 'Mais Vendidos') {
       list = list.filter(p => p.bestSeller || (p.sold || 0) > 0).sort((a, b) => (b.sold || 0) - (a.sold || 0));
     } else if (S.cat === 'Ofertas') {
       list = list.filter(U.isOffer);
     } else if (S.cat !== 'Todos') {
       list = list.filter(p => p.category === S.cat);
     }
+    const disc = p => (U.isOffer(p) ? 1 - p.price / p.oldPrice : 0);
+    const sorters = {
+      best: (a, b) => (b.sold || 0) - (a.sold || 0),
+      priceAsc: (a, b) => a.price - b.price,
+      priceDesc: (a, b) => b.price - a.price,
+      discount: (a, b) => disc(b) - disc(a),
+      new: (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+    };
+    if (sorters[S.sort]) list.sort(sorters[S.sort]);
     return list.sort((a, b) => (b.stock > 0) - (a.stock > 0));
   }
+
+  function toggleFav(id) {
+    const i = S.favs.indexOf(id);
+    if (i >= 0) S.favs.splice(i, 1); else { S.favs.push(id); track('fav', id); }
+    save(FAV_KEY, S.favs);
+    document.querySelectorAll(`[data-fav="${CSS.escape(id)}"]`).forEach(b => {
+      const on = S.favs.includes(id);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+      b.textContent = on ? '♥' : '♡';
+    });
+    if (S.cat === 'Favoritos') render();
+    toast(S.favs.includes(id) ? 'Salvo nos favoritos ♥' : 'Removido dos favoritos');
+  }
+  const favBtn = p => `<button class="fav ${S.favs.includes(p.id) ? 'on' : ''}" data-fav="${U.esc(p.id)}" aria-pressed="${S.favs.includes(p.id)}" aria-label="Favoritar ${U.esc(p.name)}">${S.favs.includes(p.id) ? '♥' : '♡'}</button>`;
 
   function related(p, n) {
     const pool = S.products.filter(x => x.id !== p.id && x.stock > 0);
@@ -92,7 +119,7 @@
   /* ---------- Render: categorias ---------- */
   function renderCats() {
     $('#cats').innerHTML = CATS.map(c =>
-      `<button class="chip ${c === S.cat ? 'active' : ''}" data-cat="${U.esc(c)}">${c === 'Mais Vendidos' ? '🔥 ' : c === 'Ofertas' ? '🏷️ ' : ''}${U.esc(c)}</button>`
+      `<button class="chip ${c === S.cat ? 'active' : ''}" data-cat="${U.esc(c)}">${c === 'Mais Vendidos' ? '🔥 ' : c === 'Ofertas' ? '🏷️ ' : c === 'Favoritos' ? '♥ ' : ''}${U.esc(c)}</button>`
     ).join('');
   }
 
@@ -112,13 +139,14 @@
     const pct = offer ? Math.round((1 - p.price / p.oldPrice) * 100) : 0;
     const vars = p.variations || [];
     return `<article class="card" data-id="${U.esc(p.id)}">
+      <div class="relative">${favBtn(p)}
       <button class="relative block w-full aspect-square bg-slate-100 overflow-hidden" data-open="${U.esc(p.id)}" aria-label="Ver detalhes de ${U.esc(p.name)}">
         ${p.tag ? `<span class="tag">${U.esc(p.tag)}</span>` : ''}
         ${offer ? `<span class="discount">-${pct}%</span>` : ''}
         ${imgTag(p, 'w-full h-full object-cover')}
         ${low ? `<span class="low-bar">🔥 Últimas ${p.stock} unidade${p.stock > 1 ? 's' : ''}!</span>` : ''}
         ${out ? '<span class="soldout">Esgotado</span>' : ''}
-      </button>
+      </button></div>
       <div class="p-3 flex flex-col gap-2 flex-1">
         <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-400">${U.esc(p.category)}</p>
         <h3 class="text-sm font-semibold leading-snug clamp-2 min-h-[2.5rem]"><button class="text-left hover:underline" data-open="${U.esc(p.id)}">${U.esc(p.name)}</button></h3>
@@ -134,13 +162,48 @@
     </article>`;
   }
 
+  function rail(el, title, items, cat) {
+    el.innerHTML = items.length ? `<div class="flex items-end justify-between mb-3">
+        <h2 class="text-lg font-extrabold">${title}</h2>
+        <button class="text-xs font-semibold underline decoration-gold underline-offset-4" data-cat-go="${U.esc(cat)}">Ver todos</button>
+      </div>
+      <div class="flex gap-3 overflow-x-auto no-scrollbar pb-2 snap-x">${items.map(p => `<div class="w-44 md:w-52 shrink-0 snap-start flex">${card(p)}</div>`).join('')}</div>` : '';
+  }
+
+  function jsonLd() {
+    let el = document.getElementById('ldjson');
+    if (!el) { el = document.createElement('script'); el.type = 'application/ld+json'; el.id = 'ldjson'; document.head.appendChild(el); }
+    const base = location.origin + location.pathname;
+    el.textContent = JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'ItemList',
+      itemListElement: S.products.map((p, i) => ({
+        '@type': 'ListItem', position: i + 1,
+        item: {
+          '@type': 'Product', name: p.name, description: p.description || '', category: p.category, sku: p.id,
+          url: `${base}?p=${encodeURIComponent(p.id)}`,
+          ...(/^https:\/\//.test(p.image || '') ? { image: p.image } : {}),
+          brand: { '@type': 'Brand', name: CONFIG.STORE_NAME },
+          offers: { '@type': 'Offer', priceCurrency: 'BRL', price: Number(p.price).toFixed(2), availability: p.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }
+        }
+      }))
+    });
+  }
+
   function render() {
+    const home = S.cat === 'Todos' && !S.q;
+    $('#home').classList.toggle('hidden', !home);
+    if (home) {
+      const live = S.products.filter(p => p.stock > 0);
+      rail($('#railBest'), '🔥 Mais vendidos', live.slice().sort((a, b) => (b.sold || 0) - (a.sold || 0)).slice(0, 8), 'Mais Vendidos');
+      rail($('#railOffers'), '🏷️ Ofertas', live.filter(U.isOffer).sort((a, b) => (1 - b.price / b.oldPrice) - (1 - a.price / a.oldPrice)).slice(0, 8), 'Ofertas');
+    }
     const list = filtered();
     $('#sectionTitle').textContent = S.q ? `Resultados para “${S.q}”` : (S.cat === 'Todos' ? 'Todos os produtos' : S.cat);
     $('#resultCount').textContent = `${list.length} produto${list.length !== 1 ? 's' : ''}`;
     $('#grid').innerHTML = list.map(card).join('');
     $('#empty').classList.toggle('hidden', list.length > 0);
-    if (viewObserver) $$('#grid .card').forEach(el => viewObserver.observe(el));
+    $('#emptyText').textContent = S.cat === 'Favoritos' ? 'Você ainda não favoritou nenhum produto. Toque no ♡ para salvar.' : 'Nenhum produto encontrado.';
+    if (viewObserver) $$('#grid .card, #home .card[data-id]').forEach(el => viewObserver.observe(el));
   }
 
   /* ---------- Modal de produto ---------- */
@@ -153,19 +216,23 @@
     const low = !out && p.stock <= CONFIG.LOW_STOCK;
     const vars = p.variations || [];
     const rec = related(p, 6);
+    const gallery = [U.img(p), ...(p.images || []).filter(Boolean)];
     const ask = `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${U.money(p.price)}). Pode me ajudar?`)}`;
     $('#modalBody').innerHTML = `
       <div class="md:grid md:grid-cols-2">
-        <div class="relative bg-slate-100 aspect-square md:rounded-l-[22px] overflow-hidden">
+        <div>
+        <div class="relative bg-slate-100 aspect-square md:rounded-tl-[22px] overflow-hidden">
           ${p.tag ? `<span class="tag">${U.esc(p.tag)}</span>` : ''}
-          ${imgTag(p, 'w-full h-full object-cover')}
+          ${imgTag(p, 'w-full h-full object-cover').replace('<img ', '<img id="mainImg" ')}
           ${low ? `<span class="low-bar">🔥 Corra! Últimas ${p.stock} unidade${p.stock > 1 ? 's' : ''} em estoque</span>` : ''}
           ${out ? '<span class="soldout">Esgotado</span>' : ''}
           <button class="absolute top-3 right-3 z-10 w-10 h-10 rounded-full bg-white/90 text-xl flex items-center justify-center shadow" data-close-modal aria-label="Fechar">×</button>
         </div>
+        ${gallery.length > 1 ? `<div class="flex gap-2 p-3 overflow-x-auto no-scrollbar">${gallery.map((src, i) => `<button class="w-16 h-16 shrink-0 rounded-lg overflow-hidden border-2 ${i ? 'border-transparent' : 'border-gold'}" data-thumb="${U.esc(src)}" aria-label="Foto ${i + 1}"><img src="${U.esc(src)}" alt="" class="w-full h-full object-cover" loading="lazy"></button>`).join('')}</div>` : ''}
+        </div>
         <div class="p-5 flex flex-col gap-3">
           <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">${U.esc(p.category)}</p>
-          <h2 class="text-xl font-extrabold leading-tight">${U.esc(p.name)}</h2>
+          <div class="flex items-start gap-2"><h2 class="text-xl font-extrabold leading-tight flex-1">${U.esc(p.name)}</h2><span class="relative w-9 h-9">${favBtn(p).replace('class="fav', 'class="fav !static')}</span></div>
           ${priceBlock(p, true)}
           <p class="text-xs ${low ? 'text-red-600 font-semibold' : 'text-slate-500'}">${out ? 'Produto esgotado' : `${p.stock} em estoque`}</p>
           <p class="text-sm text-slate-600 leading-relaxed">${U.esc(p.description || '')}</p>
@@ -554,6 +621,25 @@
         return;
       }
 
+      const fv = e.target.closest('[data-fav]');
+      if (fv) { e.preventDefault(); return toggleFav(fv.dataset.fav); }
+
+      const th = e.target.closest('[data-thumb]');
+      if (th) {
+        $('#mainImg').src = th.dataset.thumb;
+        $$('[data-thumb]').forEach(b => b.classList.replace('border-gold', 'border-transparent'));
+        th.classList.replace('border-transparent', 'border-gold');
+        return;
+      }
+
+      const cg = e.target.closest('[data-cat-go]');
+      if (cg) {
+        S.cat = cg.dataset.catGo; S.q = ''; $('#search').value = '';
+        renderCats(); render();
+        $('#catalogo').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+
       const sh = e.target.closest('[data-share]');
       if (sh) return shareProduct(sh.dataset.share);
 
@@ -569,6 +655,7 @@
     });
 
     $('#cartBtn').addEventListener('click', openCart);
+    $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; render(); });
     $('#couponBtn').addEventListener('click', applyCouponCode);
     $('#couponInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCouponCode(); } });
     $('#couponRemove').addEventListener('click', removeCoupon);
@@ -618,6 +705,7 @@
     render();
     renderCart();
     fillCustomer();
+    jsonLd();
     updateDeliveryFields();
     const id = new URLSearchParams(location.search).get('p');
     if (id && byId(id)) openModal(id);
