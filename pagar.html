@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Pagamento | Alex Premium 018</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#07090F">
+  <link rel="icon" href="favicon.png?v=3" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #07090F; --card: #10141F; --line: #1E2433; --txt: #F1F5F9; --mut: #94A3B8; --gold: #D4AF37; --wa: #25D366; --red: #F87171; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100dvh; background: radial-gradient(1200px 500px at 50% -10%, rgba(212, 175, 55, .12), transparent 60%), var(--bg); color: var(--txt); font: 15px/1.5 Inter, system-ui, sans-serif; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    header img { height: 44px; }
+    header a { color: var(--mut); font-size: 13px; text-decoration: none; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 18px; }
+    h1 { font-family: 'Space Grotesk', sans-serif; font-size: 22px; margin: 0 0 4px; }
+    .muted { color: var(--mut); font-size: 13px; }
+    .total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+    .total b { font-size: 24px; font-family: 'Space Grotesk', sans-serif; }
+    #sumup-card { margin-top: 14px; background: #fff; color: #111; border-radius: 16px; padding: 6px; min-height: 120px; }
+    .msg { margin-top: 14px; padding: 12px 14px; border-radius: 14px; font-size: 14px; }
+    .msg.err { background: #2A0A0A; border: 1px solid #7F1D1D; color: #FECACA; }
+    .msg.ok { background: #052E16; border: 1px solid #166534; color: #BBF7D0; }
+    .msg.info { background: #0B0F19; border: 1px solid var(--line); color: var(--mut); }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 12px; border-radius: 14px; font-weight: 700; text-decoration: none; }
+    .btn-wa { background: #0F3B23; border: 1px solid #166534; color: #BBF7D0; }
+    .btn-gold { background: linear-gradient(135deg, #E8C766, var(--gold)); color: #0B0E16; }
+    .secure { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--mut); font-size: 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <a href="./"><img src="logo-full.png?v=3" alt="Alex Premium 018"></a>
+      <a href="./">← Voltar à loja</a>
+    </header>
+    <section class="card">
+      <h1>Pagamento com cartão</h1>
+      <p class="muted" id="orderLine">Carregando pedido…</p>
+      <div class="total"><span class="muted">Total</span><b id="orderTotal">—</b></div>
+      <p class="muted" style="margin:10px 0 0">Escolha à vista ou parcelado em até 12x. No parcelado, o acréscimo da operadora aparece antes de confirmar.</p>
+      <div id="sumup-card"></div>
+      <div id="msg" class="msg hidden"></div>
+      <a id="waHelp" class="btn btn-wa hidden" target="_blank" rel="noopener">💬 Falar com a loja no WhatsApp</a>
+      <a id="backDone" class="btn btn-gold hidden" href="./">Voltar à loja</a>
+      <p class="secure">🔒 Pagamento processado pela SumUp. Os dados do cartão não passam pela loja.</p>
+    </section>
+  </main>
+
+  <script src="db.js?v=14"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { CONFIG, DB, U } = window.AP;
+    const q = new URLSearchParams(location.search);
+    const cid = (q.get('c') || '').replace(/[^\w-]/g, '');
+    const orderId = (q.get('pedido') || '').replace(/[^\w-]/g, '');
+    const $ = s => document.querySelector(s);
+    const wa = text => `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(text)}`;
+    function msg(kind, text) { const m = $('#msg'); m.className = 'msg ' + kind; m.textContent = text; }
+    function help(text) { const a = $('#waHelp'); a.href = wa(text); a.classList.remove('hidden'); }
+
+    async function verify(tries) {
+      for (let i = 0; i < tries; i++) {
+        try {
+          const d = await DB.pay('confirm', { orderId });
+          if (d.paid) return true;
+        } catch (e) { /* tenta de novo */ }
+        await new Promise(r => setTimeout(r, 2000));
+      }
+      return false;
+    }
+
+    async function start() {
+      if (!cid || !/^AP-\d{4,6}$/.test(orderId)) {
+        $('#orderLine').textContent = 'Link de pagamento inválido.';
+        $('#sumup-card').classList.add('hidden');
+        help('Olá! Preciso de ajuda para pagar meu pedido.');
+        return;
+      }
+      $('#orderLine').textContent = `Pedido #${orderId}`;
+      let total = 0;
+      try {
+        const d = await DB.pay('confirm', { orderId });
+        if (d.paid) {
+          $('#sumup-card').classList.add('hidden');
+          msg('ok', 'Este pedido já está pago. Obrigado!');
+          $('#backDone').classList.remove('hidden');
+          return;
+        }
+        total = Number(d.order && d.order.total) || 0;
+        if (total) $('#orderTotal').textContent = U.money(total);
+      } catch (e) { /* segue: o widget mostra o valor do checkout */ }
+
+      const s = document.createElement('script');
+      s.src = 'https://gateway.sumup.com/gateway/ecom/card/v2/sdk.js';
+      s.onerror = () => { msg('err', 'Não foi possível carregar o pagamento. Verifique a internet e recarregue a página.'); help(`Olá! Não consegui pagar o pedido #${orderId} pelo site.`); };
+      s.onload = () => {
+        SumUpCard.mount({
+          id: 'sumup-card',
+          checkoutId: cid,
+          locale: 'pt-BR',
+          currency: 'BRL',
+          amount: total ? total.toFixed(2) : undefined,
+          showInstallments: true,
+          maxInstallments: Math.min(12, Number(CONFIG.CARD_MAX) || 12),
+          onResponse: async (type, body) => {
+            if (type === 'sent') msg('info', 'Processando pagamento…');
+            else if (type === 'invalid') $('#msg').classList.add('hidden');
+            else if (type === 'success') {
+              msg('info', 'Confirmando pagamento…');
+              const ok = await verify(6);
+              if (ok) {
+                msg('ok', `Pagamento aprovado! Pedido #${orderId} confirmado. Já estamos separando e falamos com você pelo WhatsApp.`);
+                $('#sumup-card').classList.add('hidden');
+                $('#backDone').href = `./?pedido=${encodeURIComponent(orderId)}`;
+                $('#backDone').classList.remove('hidden');
+              } else {
+                msg('err', 'O pagamento não foi aprovado. Confira os dados do cartão ou tente outro cartão.');
+                help(`Olá! Tentei pagar o pedido #${orderId} pelo site e não foi aprovado.`);
+              }
+            } else if (type === 'error' || type === 'fail') {
+              msg('err', type === 'fail' ? 'O tempo do pagamento expirou. Volte à loja e gere o pagamento de novo.' : 'Não foi possível concluir o pagamento. Tente novamente.');
+              help(`Olá! Tive um problema ao pagar o pedido #${orderId} pelo site.`);
+            }
+          }
+        });
+      };
+      document.head.appendChild(s);
+    }
+    start();
+  })();
+  </script>
+</body>
+</html>

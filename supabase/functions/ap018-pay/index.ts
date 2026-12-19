@@ -120,7 +120,9 @@ async function createSumup(o: Order) {
     console.error('sumup_create', r.status, JSON.stringify(d).slice(0, 300));
     throw new Error('gateway');
   }
-  return { url: d.hosted_checkout_url as string, checkoutId: d.id as string };
+  // Página própria com o widget da SumUp (permite parcelar); a página hospedada fica de reserva.
+  const url = `${SITE_URL}pagar.html?c=${encodeURIComponent(d.id)}&pedido=${encodeURIComponent(o.id)}`;
+  return { url, checkoutId: d.id as string, hostedUrl: d.hosted_checkout_url as string };
 }
 
 // Consulta a SumUp (nunca confia só no navegador/webhook) e marca o pedido como Pago.
@@ -223,10 +225,10 @@ Deno.serve(async req => {
       // link da SumUp expira em 30 min; o da InfinitePay pode ser reaproveitado
       const fresh = o.pay?.provider !== 'sumup' || Date.now() - new Date(o.pay?.createdAt || 0).getTime() < 25 * 60000;
       if (o.pay?.url && o.pay?.amountCents === amount && o.pay?.provider === PROVIDER && fresh) return json({ url: o.pay.url });
-      let link: string, checkoutId = '';
-      if (PROVIDER === 'sumup') ({ url: link, checkoutId } = await createSumup(o));
+      let link: string, checkoutId = '', hostedUrl = '';
+      if (PROVIDER === 'sumup') ({ url: link, checkoutId, hostedUrl } = await createSumup(o));
       else link = await createLink(o);
-      o.pay = { provider: PROVIDER, url: link, checkoutId, amountCents: amount, createdAt: new Date().toISOString() };
+      o.pay = { provider: PROVIDER, url: link, checkoutId, hostedUrl, amountCents: amount, createdAt: new Date().toISOString() };
       o.payStatus = 'pending';
       await saveOrder(o);
       return json({ url: link });

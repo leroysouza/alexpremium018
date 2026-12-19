@@ -1327,7 +1327,7 @@
   async function goPay(orderId) {
     const d = await DB.pay('create', { orderId });
     if (d.paid) return showPay(orderId, true);
-    if (!d.url || !/^https:\/\/(checkout\.infinitepay\.(io|com\.br)|[a-z0-9.-]*sumup\.com)\//.test(d.url)) throw new Error('url');
+    if (!d.url || !(/^https:\/\/(checkout\.infinitepay\.(io|com\.br)|[a-z0-9.-]*sumup\.com)\//.test(d.url) || d.url.startsWith(new URL('pagar.html', location.href).href) || /^https:\/\/alexpremium018\.com\.br\/pagar\.html\?/.test(d.url))) throw new Error('url');
     sessionStorage.setItem(PAY_KEY, orderId);
     window.location.href = d.url;
   }
