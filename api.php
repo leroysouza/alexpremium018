@@ -27,7 +27,7 @@ function out($data, $code = 200) {
   exit;
 }
 
-$TABLES  = ['products', 'orders', 'events'];
+$TABLES  = ['products', 'orders', 'events', 'coupons'];
 $action  = $_GET['action'] ?? '';
 $table   = $_GET['table'] ?? '';
 $body    = json_decode(file_get_contents('php://input') ?: '{}', true) ?: [];
@@ -75,7 +75,7 @@ switch ($action) {
 
   case 'insert':
     need_table();
-    if ($table === 'products') need_admin();
+    if (!in_array($table, ['orders', 'events'], true)) need_admin();
     $row = $body['row'] ?? null;
     if (!is_array($row) || empty($row['id'])) out(['error' => 'Registro inválido'], 400);
     try {
@@ -102,6 +102,13 @@ switch ($action) {
     upsert_rows($pdo, $table, $body['rows'] ?? []);
     $pdo->commit();
     out(['ok' => true]);
+
+  case 'coupon':
+    $st = $pdo->prepare("SELECT data FROM coupons WHERE id = ?");
+    $st->execute([strtoupper(trim((string)($body['code'] ?? '')))]);
+    $d = $st->fetchColumn();
+    $c = $d ? json_decode($d, true) : null;
+    out(['row' => ($c && ($c['active'] ?? true)) ? $c : null]);
 
   case 'reserve':
     $short = [];

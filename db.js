@@ -63,6 +63,17 @@
    *   end loop;
    * end $$;
    * grant execute on function ap018_reserve_stock(jsonb) to anon, authenticated;
+   * -- Cupons (lista visível só ao admin; a loja valida um código por vez)
+   * create table ap018_coupons (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * alter table ap018_coupons enable row level security;
+   * create policy ap018_admin_coupons on ap018_coupons for all to authenticated
+   *   using (auth.jwt()->>'email' = 'admin@alexpremium018.com') with check (auth.jwt()->>'email' = 'admin@alexpremium018.com');
+   * grant all on ap018_coupons to authenticated;
+   * create or replace function ap018_check_coupon(code text) returns jsonb
+   * language sql security definer set search_path = public as $$
+   *   select data from ap018_coupons where id = upper(trim(code)) and coalesce((data->>'active')::boolean, true) limit 1
+   * $$;
+   * grant execute on function ap018_check_coupon(text) to anon, authenticated;
    *
    * Depois: Authentication > Users > Add user (ADMIN_EMAIL + senha) e, no admin, Backup > "Carregar produtos demo".
    */
@@ -71,10 +82,11 @@
     products: 'ap018_products',
     orders: 'ap018_orders',
     events: 'ap018_events',
+    coupons: 'ap018_coupons',
     seeded: 'ap018_seeded_v1',
     session: 'ap018_admin_session'
   };
-  const TABLES = ['products', 'orders', 'events'];
+  const TABLES = ['products', 'orders', 'events', 'coupons'];
   const MAX_EVENTS = 5000;
 
   /* ================== PRODUTOS DEMO ================== */
@@ -246,6 +258,7 @@
     async remove(t, id) { this._w(t, this._r(t).filter(r => r.id !== id)); },
     async replace(t, rows) { this._w(t, rows); },
     async reserve(items) { return applyStock(this, items, -1); },
+    async checkCoupon(code) { return this._r('coupons').find(c => c.id === code && c.active !== false) || null; },
     async login(pw) { return pw === CONFIG.ADMIN_PASSWORD ? { token: 'local', exp: Date.now() + 12 * 3600 * 1000 } : null; }
   };
 
@@ -296,6 +309,10 @@
       });
       return [];
     },
+    async checkCoupon(code) {
+      const r = await this._f(`/rest/v1/rpc/${this._t('check_coupon')}`, { method: 'POST', headers: this._h(), body: JSON.stringify({ code }) });
+      return r || null;
+    },
     async login(pw) {
       try {
         const r = await this._f('/auth/v1/token?grant_type=password', {
@@ -334,6 +351,7 @@
     async remove(t, id) { await this._f('delete', { id }, t); },
     async replace(t, rows) { await this._f('replace', { rows }, t); },
     async reserve(items) { return (await this._f('reserve', { items })).shortages || []; },
+    async checkCoupon(code) { return (await this._f('coupon', { code })).row || null; },
     async login(pw) {
       try { await this._f('login', { key: pw }); return { token: pw, exp: Date.now() + 12 * 3600 * 1000 }; }
       catch (e) { return null; }
@@ -376,6 +394,23 @@
     saveOrder(o) { o.updatedAt = nowISO(); return A.upsert('orders', o); },
     deleteOrder(id) { return A.remove('orders', id); },
     getEvents() { return A.list('events'); },
+    getCoupons() { return A.list('coupons'); },
+    saveCoupon(c) { c.updatedAt = nowISO(); return A.upsert('coupons', c); },
+    deleteCoupon(id) { return A.remove('coupons', id); },
+    async validateCoupon(code, subtotal) {
+      code = String(code || '').trim().toUpperCase();
+      if (!code) return { ok: false, msg: 'Digite um cupom.' };
+      let c = null;
+      try { c = await A.checkCoupon(code); } catch (e) { return { ok: false, msg: 'Não foi possível validar o cupom.' }; }
+      return DB.applyCoupon(c, subtotal);
+    },
+    applyCoupon(c, subtotal) {
+      if (!c) return { ok: false, msg: 'Cupom inválido.' };
+      if (c.expires && new Date(c.expires + 'T23:59:59') < new Date()) return { ok: false, msg: 'Cupom expirado.' };
+      if (subtotal < (Number(c.minOrder) || 0)) return { ok: false, coupon: c, msg: `Cupom válido para pedidos a partir de ${U.money(c.minOrder)}.` };
+      const raw = c.type === 'fixed' ? Math.min(Number(c.value) || 0, subtotal) : subtotal * (Number(c.value) || 0) / 100;
+      return { ok: true, coupon: c, discount: Math.round(raw * 100) / 100 };
+    },
     track(type, productId) {
       return A.insert('events', { id: U.uid('e'), type, productId, ts: nowISO() }).catch(() => {});
     },

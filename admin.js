@@ -9,13 +9,14 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const S = {
-    products: [], orders: [], events: [],
+    products: [], orders: [], events: [], coupons: [],
     tab: 'dashboard',
     view: localStorage.getItem('ap018_order_view') || 'kanban',
     oq: '', ostatus: '', pq: '', pcat: '',
     charts: {}
   };
   const stClass = s => 'st st-' + String(s).split(' ')[0];
+  const tot = o => Number(o.total ?? o.subtotal) || 0;
   const isPaid = o => o.status === 'Pago' || o.status === 'Enviado';
   const isValid = o => o.status !== 'Cancelado';
   const fmtDate = iso => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -68,8 +69,8 @@
 
   async function refresh(silent) {
     try {
-      const [products, orders, events] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents()]);
-      S.products = products; S.orders = orders; S.events = events;
+      const [products, orders, events, coupons] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => [])]);
+      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons;
       const n = orders.filter(o => o.status === 'Novo').length;
       $('#newBadge').textContent = n;
       $('#newBadge').classList.toggle('hidden', !n);
@@ -81,12 +82,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'products', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'products', 'coupons', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
@@ -107,10 +108,10 @@
   function renderDashboard() {
     const paid = S.orders.filter(isPaid);
     const valid = S.orders.filter(isValid);
-    const revenue = paid.reduce((s, o) => s + (Number(o.subtotal) || 0), 0);
-    const profit = paid.reduce((s, o) => s + o.items.reduce((a, i) => a + (i.price - (i.cost || 0)) * i.qty, 0), 0);
+    const revenue = paid.reduce((s, o) => s + tot(o), 0);
+    const profit = paid.reduce((s, o) => s + o.items.reduce((a, i) => a + (i.price - (i.cost || 0)) * i.qty, 0) - (Number(o.discount) || 0), 0);
     const open = S.orders.filter(o => o.status === 'Novo' || o.status === 'Aguardando Pagamento');
-    const openValue = open.reduce((s, o) => s + (Number(o.subtotal) || 0), 0);
+    const openValue = open.reduce((s, o) => s + tot(o), 0);
     const now = new Date();
     const today = valid.filter(o => sameDay(new Date(o.createdAt), now));
     const ticket = paid.length ? revenue / paid.length : 0;
@@ -120,7 +121,7 @@
 
     $('#kpis').innerHTML = [
       kpi('Faturamento', U.money(revenue), `Lucro est. ${U.money(profit)} · ${U.money(openValue)} em aberto`, '💰'),
-      kpi('Pedidos hoje', today.length, `${U.money(today.reduce((s, o) => s + o.subtotal, 0))} · ${open.length} aguardando ação`, '🧾'),
+      kpi('Pedidos hoje', today.length, `${U.money(today.reduce((s, o) => s + tot(o), 0))} · ${open.length} aguardando ação`, '🧾'),
       kpi('Ticket médio', U.money(ticket), `${paid.length} pedido(s) pago(s)`, '🎯'),
       kpi('Conversão clique→pedido', conv.toFixed(1).replace('.', ',') + '%', `${valid.length} pedidos · ${clicks} cliques · ${views} visualiz.`, '📈')
     ].join('');
@@ -143,7 +144,7 @@
 
     // Últimos 7 dias
     const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (6 - i)); return d; });
-    const daySum = days.map(d => valid.filter(o => sameDay(new Date(o.createdAt), d)).reduce((s, o) => s + o.subtotal, 0));
+    const daySum = days.map(d => valid.filter(o => sameDay(new Date(o.createdAt), d)).reduce((s, o) => s + tot(o), 0));
     chart('chartDays', {
       type: 'line',
       data: { labels: days.map(d => d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit' })), datasets: [{ data: daySum, borderColor: '#D4AF37', backgroundColor: 'rgba(212,175,55,.15)', fill: true, tension: .35, pointBackgroundColor: '#0F172A' }] },
@@ -186,7 +187,7 @@
   /* ================== PEDIDOS ================== */
   function followUp(o) {
     const first = String(o.customer?.name || '').trim().split(' ')[0] || 'tudo bem';
-    const total = U.money(o.subtotal);
+    const total = U.money(tot(o));
     const items = o.items.map(i => `• ${i.qty}x ${i.name}${i.variation ? ` (${i.variation})` : ''}`).join('\n');
     const T = {
       'Novo': `Olá, ${first}! 👋 Aqui é da *${CONFIG.STORE_NAME}*.\nRecebemos seu pedido *#${o.id}*:\n${items}\n\nTotal: *${total}*${o.delivery !== 'Retirada' ? ' + frete' : ''}\nPosso confirmar os dados para seguirmos? 😊`,
@@ -221,7 +222,7 @@
       <p class="text-sm font-semibold truncate">${U.esc(o.customer?.name)}</p>
       <p class="text-xs text-slate-500 clamp-2">${o.items.map(i => `${i.qty}x ${U.esc(i.name)}`).join(', ')}</p>
       <div class="flex items-center justify-between">
-        <span class="font-extrabold">${U.money(o.subtotal)}</span>
+        <span class="font-extrabold">${U.money(tot(o))}${o.coupon ? ` <span class="st st-Pago">${U.esc(o.coupon)}</span>` : ''}</span>
         <span class="text-[11px] text-slate-500">${U.esc(o.payment)} · ${U.esc(o.delivery)}</span>
       </div>
       ${statusSelect(o)}
@@ -250,7 +251,7 @@
           return `<div class="kanban-col" data-col="${s}">
             <div class="flex items-center justify-between mb-2 px-1">
               <span class="${stClass(s)}">${s}</span>
-              <span class="text-xs text-slate-500 font-semibold">${col.length} · ${U.money(col.reduce((a, o) => a + o.subtotal, 0))}</span>
+              <span class="text-xs text-slate-500 font-semibold">${col.length} · ${U.money(col.reduce((a, o) => a + tot(o), 0))}</span>
             </div>
             <div class="space-y-2 min-h-[80px]">${col.map(orderCard).join('') || '<p class="text-xs text-slate-400 text-center py-6">Arraste pedidos para cá</p>'}</div>
           </div>`;
@@ -269,7 +270,7 @@
               <td class="p-3 text-xs text-slate-500 whitespace-nowrap">${fmtDate(o.createdAt)}</td>
               <td class="p-3"><p class="font-semibold">${U.esc(o.customer?.name)}</p><p class="text-xs text-slate-500">${U.esc(o.customer?.phone)}</p></td>
               <td class="p-3 text-xs text-slate-600 max-w-[220px]">${o.items.map(i => `${i.qty}x ${U.esc(i.name)}`).join(', ')}</td>
-              <td class="p-3 text-right font-extrabold whitespace-nowrap">${U.money(o.subtotal)}</td>
+              <td class="p-3 text-right font-extrabold whitespace-nowrap">${U.money(tot(o))}</td>
               <td class="p-3 w-48">${statusSelect(o)}</td>
               <td class="p-3"><a href="${waLink(o)}" target="_blank" rel="noopener" class="btn-wa h-9 px-3 text-xs whitespace-nowrap">💬 ${waLabel(o.status)}</a></td>
             </tr>`).join('') || '<tr><td colspan="7" class="p-6 text-center text-slate-500">Nenhum pedido encontrado.</td></tr>'}
@@ -345,7 +346,9 @@
           <span>${i.qty}x ${U.esc(i.name)}${i.variation ? ` <span class="text-slate-500">(${U.esc(i.variation)})</span>` : ''}</span>
           <span class="font-semibold">${U.money(i.price * i.qty)}</span>
         </div>`).join('')}
-        <div class="flex items-center justify-between p-3 font-extrabold"><span>Subtotal</span><span>${U.money(o.subtotal)}</span></div>
+        <div class="flex items-center justify-between p-3"><span>Subtotal</span><span>${U.money(o.subtotal)}</span></div>
+        ${o.discount ? `<div class="flex items-center justify-between p-3 text-green-700"><span>Desconto (${U.esc(o.coupon)})</span><span>− ${U.money(o.discount)}</span></div>` : ''}
+        <div class="flex items-center justify-between p-3 font-extrabold"><span>Total</span><span>${U.money(tot(o))}</span></div>
       </div>
       <form id="orderEdit" class="mt-4 grid grid-cols-2 gap-3">
         <div><label class="label" for="oePhone">WhatsApp do cliente</label><input id="oePhone" class="field" value="${U.esc(o.customer?.phone)}"></div>
@@ -509,9 +512,38 @@
     });
   }
 
+  /* ================== CUPONS ================== */
+  function renderCoupons() {
+    const used = code => S.orders.filter(o => o.coupon === code && isValid(o));
+    $('#couponsList').innerHTML = S.coupons.length ? S.coupons.slice().sort((a, b) => a.id.localeCompare(b.id)).map(c => {
+      const u = used(c.id);
+      const expired = c.expires && new Date(c.expires + 'T23:59:59') < new Date();
+      return `<div class="kpi !p-3 flex flex-wrap items-center gap-3 ${c.active === false || expired ? 'opacity-60' : ''}">
+        <span class="font-black tracking-wider text-lg">${U.esc(c.id)}</span>
+        <span class="st st-Pago">${c.type === 'fixed' ? U.money(c.value) : String(c.value).replace('.', ',') + '%'} off</span>
+        <span class="text-xs text-slate-500 flex-1">${c.minOrder ? 'mín. ' + U.money(c.minOrder) + ' · ' : ''}${c.expires ? (expired ? 'expirou em ' : 'até ') + new Date(c.expires + 'T12:00:00').toLocaleDateString('pt-BR') + ' · ' : ''}${u.length} uso(s) · ${U.money(u.reduce((s, o) => s + (Number(o.discount) || 0), 0))} em descontos</span>
+        <button class="btn-ghost h-8 px-2 text-xs" data-cpcopy="${U.esc(c.id)}">🔗 Link</button>
+        <button class="switch ${c.active !== false ? 'on' : ''}" data-cptoggle="${U.esc(c.id)}" aria-label="Ativar ou pausar cupom"></button>
+        <button class="btn-ghost h-8 px-2 text-xs !text-red-600" data-cpdel="${U.esc(c.id)}" aria-label="Excluir cupom">🗑</button>
+      </div>`;
+    }).join('') : '<div class="kpi text-center py-8 text-slate-500">Nenhum cupom ainda. Crie o primeiro acima.</div>';
+  }
+
+  async function onCouponSubmit(e) {
+    e.preventDefault();
+    const f = e.target.elements;
+    const id = f.code.value.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const value = U.num(f.value.value);
+    if (id.length < 3) { toast('Código com pelo menos 3 letras/números.'); return f.code.focus(); }
+    if (value <= 0 || (f.type.value === 'pct' && value >= 100)) { toast('Valor de desconto inválido.'); return f.value.focus(); }
+    const c = { id, type: f.type.value, value, minOrder: U.num(f.minOrder.value), expires: f.expires.value || '', active: true, createdAt: new Date().toISOString() };
+    try { await DB.saveCoupon(c); e.target.reset(); toast(`Cupom ${id} salvo`); await refresh(true); }
+    catch (err) { handleError(err, 'Erro ao salvar o cupom.'); }
+  }
+
   /* ================== BACKUP ================== */
   const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'active', 'bestSeller', 'image', 'description', 'createdAt'];
-  const OCOLS = ['id', 'createdAt', 'status', 'customer', 'phone', 'payment', 'delivery', 'cep', 'address', 'items', 'subtotal', 'note', 'tracking', 'adminNote', 'stockDeducted'];
+  const OCOLS = ['id', 'createdAt', 'status', 'customer', 'phone', 'payment', 'delivery', 'cep', 'address', 'items', 'subtotal', 'coupon', 'discount', 'total', 'note', 'tracking', 'adminNote', 'stockDeducted'];
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
   function renderBackup() {
@@ -662,11 +694,32 @@
         return saveProductSafe({ ...p, stock: Math.max(0, (Number(p.stock) || 0) + Number(stk.dataset.stock)) }, `Estoque: ${Math.max(0, (Number(p.stock) || 0) + Number(stk.dataset.stock))}`);
       }
 
+      const cpt = t.closest('[data-cptoggle]');
+      if (cpt) {
+        const c = S.coupons.find(x => x.id === cpt.dataset.cptoggle);
+        try { await DB.saveCoupon({ ...c, active: c.active === false }); await refresh(true); } catch (err) { handleError(err); }
+        return;
+      }
+      const cpd = t.closest('[data-cpdel]');
+      if (cpd) {
+        if (!confirm(`Excluir o cupom ${cpd.dataset.cpdel}?`)) return;
+        try { await DB.deleteCoupon(cpd.dataset.cpdel); toast('Cupom excluído'); await refresh(true); } catch (err) { handleError(err); }
+        return;
+      }
+      const cpc = t.closest('[data-cpcopy]');
+      if (cpc) {
+        const url = new URL('index.html?cupom=' + encodeURIComponent(cpc.dataset.cpcopy), location.href).href;
+        try { await navigator.clipboard.writeText(url); toast('Link da loja com cupom copiado'); } catch (err) { toast(url); }
+        return;
+      }
+
       const ex = t.closest('[data-export]');
       if (ex) return onExport(ex.dataset.export);
 
       if (t.closest('[data-close]')) t.closest('.fixed').classList.add('hidden');
     });
+
+    $('#couponForm').addEventListener('submit', onCouponSubmit);
 
     const pf = $('#productForm');
     pf.addEventListener('submit', onProductSubmit);

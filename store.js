@@ -9,6 +9,7 @@
   const CART_KEY = 'ap018_cart';
   const CUSTOMER_KEY = 'ap018_customer';
   const SEEN_KEY = 'ap018_seen';
+  const COUPON_KEY = 'ap018_coupon';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -16,7 +17,7 @@
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-  const S = { products: [], cat: 'Todos', q: '', cart: load(CART_KEY, []), modalQty: 1 };
+  const S = { products: [], cat: 'Todos', q: '', cart: load(CART_KEY, []), modalQty: 1, coupon: load(COUPON_KEY, null) };
   const byId = id => S.products.find(p => p.id === id);
   const seen = new Set(JSON.parse(sessionStorage.getItem(SEEN_KEY) || '[]'));
 
@@ -182,7 +183,10 @@
             </div>
             <button class="btn-primary h-11 flex-1" data-madd="${U.esc(p.id)}" ${out ? 'disabled' : ''}>${out ? 'Esgotado' : 'Adicionar ao carrinho'}</button>
           </div>
-          <a href="${ask}" target="_blank" rel="noopener" class="btn-ghost h-11 text-sm">💬 Tirar dúvida no WhatsApp</a>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="${ask}" target="_blank" rel="noopener" class="btn-ghost h-11 text-sm">💬 Tirar dúvida</a>
+            <button class="btn-ghost h-11 text-sm" data-share="${U.esc(p.id)}">🔗 Compartilhar</button>
+          </div>
         </div>
       </div>
       ${rec.length ? `<div class="p-5 pt-2 border-t border-slate-100">
@@ -257,7 +261,13 @@
     badge.textContent = count;
     badge.classList.toggle('hidden', count === 0);
     $('#cartCount').textContent = count ? `(${count})` : '';
-    $('#cartSubtotal').textContent = U.money(cartTotal());
+    const sub = cartTotal();
+    const disc = currentDiscount(sub);
+    $('#cartSubtotal').textContent = U.money(sub);
+    $('#discountRow').classList.toggle('hidden', !disc);
+    if (disc) { $('#couponCode').textContent = S.coupon.id; $('#cartDiscount').textContent = '− ' + U.money(disc); }
+    $('#cartTotal').textContent = U.money(sub - disc);
+    $('#couponBox').classList.toggle('hidden', count === 0 || !!disc);
     $('#checkoutBtn').disabled = count === 0;
     $('#checkoutForm').classList.toggle('hidden', count === 0);
 
@@ -300,6 +310,45 @@
         </div>`).join('')}
       </div>
     </div>` : '';
+  }
+
+  /* ---------- Cupom ---------- */
+  function couponMsg(text, ok) {
+    const m = $('#couponMsg');
+    m.textContent = text || '';
+    m.className = 'text-xs ' + (text ? (ok ? 'text-green-700' : 'text-red-600') : 'hidden');
+  }
+  function currentDiscount(sub) {
+    if (!S.coupon) return 0;
+    const r = DB.applyCoupon(S.coupon, sub);
+    return r.ok ? r.discount : 0;
+  }
+  async function applyCouponCode() {
+    const btn = $('#couponBtn');
+    btn.disabled = true;
+    const r = await DB.validateCoupon($('#couponInput').value, cartTotal());
+    btn.disabled = false;
+    if (!r.ok && !r.coupon) { couponMsg(r.msg, false); return; }
+    S.coupon = r.coupon;
+    save(COUPON_KEY, S.coupon);
+    couponMsg(r.ok ? `Cupom ${r.coupon.id} aplicado: − ${U.money(r.discount)}` : r.msg, r.ok);
+    $('#couponInput').value = '';
+    renderCart();
+  }
+  function removeCoupon() {
+    S.coupon = null;
+    localStorage.removeItem(COUPON_KEY);
+    couponMsg('');
+    renderCart();
+  }
+  async function shareProduct(id) {
+    const p = byId(id);
+    const url = `${location.origin}${location.pathname}?p=${encodeURIComponent(id)}`;
+    const text = `${p.name} por ${U.money(p.price)} na ${CONFIG.STORE_NAME}`;
+    try {
+      if (navigator.share) await navigator.share({ title: p.name, text, url });
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Link copiado ✓'); }
+    } catch (e) { /* compartilhamento cancelado */ }
   }
 
   function openCart() {
@@ -354,6 +403,7 @@
       ...o.items.map(i => `• ${i.qty}x ${i.name}${i.variation ? ` (${i.variation})` : ''} — ${U.money(i.price * i.qty)}`),
       '',
       `*Subtotal:* ${U.money(o.subtotal)}`,
+      ...(o.discount ? [`*Desconto (${o.coupon}):* − ${U.money(o.discount)}`, `*Total:* ${U.money(o.total)}`] : []),
       `*Frete:* ${o.delivery === 'Retirada' ? 'sem custo (retirada)' : 'a combinar'}`,
       '',
       `👤 *Cliente:* ${o.customer.name}`,
@@ -406,6 +456,13 @@
         const p = byId(i.productId);
         return { productId: p.id, name: p.name, category: p.category, variation: i.variation, qty: i.qty, price: p.price, cost: Number(p.cost) || 0 };
       });
+      const subtotal = Math.round(items.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;
+      let discount = 0, couponCode = '';
+      if (S.coupon) {
+        const cv = await DB.validateCoupon(S.coupon.id, subtotal);
+        if (cv.ok) { discount = cv.discount; couponCode = cv.coupon.id; }
+        else { removeCoupon(); if (win) win.close(); toast(cv.msg || 'Cupom indisponível.'); return; }
+      }
       const order = {
         id: genCode(),
         createdAt: new Date().toISOString(),
@@ -413,7 +470,10 @@
         customer: { name, phone },
         payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
         items,
-        subtotal: Math.round(items.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100,
+        subtotal,
+        discount,
+        coupon: couponCode,
+        total: Math.round((subtotal - discount) * 100) / 100,
         source: 'site',
         history: [{ status: 'Novo', at: new Date().toISOString() }]
       };
@@ -430,6 +490,7 @@
       save(CUSTOMER_KEY, { name, phone, cep: f.cep.value, address: f.address.value });
       S.cart = [];
       persistCart();
+      if (S.coupon) { S.coupon = null; localStorage.removeItem(COUPON_KEY); couponMsg(''); }
       f.note.value = '';
       if (CONFIG.STOCK_MODE === 'order') {
         S.products = (await DB.getProducts()).filter(p => p.active !== false);
@@ -493,6 +554,9 @@
         return;
       }
 
+      const sh = e.target.closest('[data-share]');
+      if (sh) return shareProduct(sh.dataset.share);
+
       const up = e.target.closest('[data-upadd]');
       if (up) return addToCart(up.dataset.upadd, '');
 
@@ -505,6 +569,9 @@
     });
 
     $('#cartBtn').addEventListener('click', openCart);
+    $('#couponBtn').addEventListener('click', applyCouponCode);
+    $('#couponInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCouponCode(); } });
+    $('#couponRemove').addEventListener('click', removeCoupon);
     $('#checkoutForm').addEventListener('change', e => { if (e.target.name === 'delivery') updateDeliveryFields(); });
     $('#checkoutForm').addEventListener('submit', checkout);
     $('#fCep').addEventListener('blur', lookupCep);
@@ -530,7 +597,12 @@
     const wa = `https://wa.me/${CONFIG.WHATSAPP}`;
     $('#waFloat').href = wa;
     $('#waFooter').href = wa;
-    $('#igLink').href = `https://instagram.com/${CONFIG.INSTAGRAM}`;
+    const ig = `https://instagram.com/${CONFIG.INSTAGRAM}`;
+    $('#igLink').href = ig;
+    $('#igHeader').href = ig;
+    $('#successIg').href = ig;
+    const cq = new URLSearchParams(location.search).get('cupom');
+    if (cq) $('#couponInput').value = cq.toUpperCase();
     $('#year').textContent = new Date().getFullYear();
     renderCats();
     bind();

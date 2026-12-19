@@ -61,6 +61,7 @@
         <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
         <button class="tab-btn" data-tab="orders">🧾 Pedidos <span id="newBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
         <button class="tab-btn" data-tab="products">📦 Produtos</button>
+        <button class="tab-btn" data-tab="coupons">🏷️ Cupons</button>
         <button class="tab-btn" data-tab="market">🛒 Marketplaces</button>
         <button class="tab-btn" data-tab="backup">💾 Backup</button>
       </nav>
@@ -134,6 +135,20 @@
           <button id="newProductBtn" class="btn-primary h-10 px-4 text-sm">+ Novo produto</button>
         </div>
         <div id="productsList" class="space-y-2"></div>
+      </section>
+
+      <!-- Cupons -->
+      <section id="tab-coupons" class="hidden space-y-4">
+        <form id="couponForm" class="kpi grid grid-cols-2 md:grid-cols-6 gap-3 items-end" novalidate>
+          <label class="col-span-2"><span class="label">Código *</span><input name="code" class="field uppercase" placeholder="BEMVINDO10" required></label>
+          <label><span class="label">Tipo</span><select name="type" class="field"><option value="pct">% off</option><option value="fixed">R$ off</option></select></label>
+          <label><span class="label">Valor *</span><input name="value" class="field" inputmode="decimal" placeholder="10" required></label>
+          <label><span class="label">Pedido mínimo (R$)</span><input name="minOrder" class="field" inputmode="decimal" placeholder="0"></label>
+          <label><span class="label">Válido até</span><input name="expires" type="date" class="field"></label>
+          <button class="btn-primary h-11 col-span-2 md:col-span-6">Salvar cupom</button>
+        </form>
+        <div id="couponsList" class="space-y-2"></div>
+        <p class="text-xs text-slate-500">O cliente digita o cupom no carrinho ou abre o link da loja com ?cupom=CODIGO. Salvar um código que já existe atualiza esse cupom.</p>
       </section>
 
       <!-- Marketplaces -->
@@ -253,8 +268,8 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=3"></script>
-  <script src="admin.js?v=3"></script>
-  <script src="marketplace.js?v=3"></script>
+  <script src="db.js?v=4"></script>
+  <script src="admin.js?v=4"></script>
+  <script src="marketplace.js?v=4"></script>
 </body>
 </html>
