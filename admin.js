@@ -81,12 +81,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'products', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'products', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
@@ -710,6 +710,7 @@
     });
   }
 
+  window.APAdmin = { state: S, refresh, toast, handleError, saveProductSafe, imgTag };
   bind();
   if (DB.isAuthed()) start();
   else $('#loginPass').focus();
