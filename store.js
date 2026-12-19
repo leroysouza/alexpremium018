@@ -261,6 +261,7 @@
     const out = p.stock <= 0;
     const low = !out && p.stock <= CONFIG.LOW_STOCK;
     const vars = p.variations || [];
+    const sizes = p.sizes || [];
     const rec = related(p, 6);
     const gallery = [U.img(p), ...(p.images || []).filter(Boolean)];
     const ask = `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(`Olá! Tenho interesse no produto: ${p.name} (${U.money(p.price)}). Pode me ajudar?`)}`;
@@ -283,9 +284,15 @@
           <p class="text-xs ${low ? 'text-red-600 font-semibold' : 'text-slate-500'}">${out ? 'Produto esgotado' : `${p.stock} em estoque`}</p>
           <p class="text-sm text-slate-600 leading-relaxed">${U.esc(p.description || '')}</p>
           ${vars.length ? `<div>
-            <span class="label">Variação</span>
+            <span class="label">${sizes.length ? 'Cor' : 'Variação'}</span>
             <div class="flex flex-wrap gap-2">
               ${vars.map((v, i) => `<label class="opt"><input type="radio" name="mvar" value="${U.esc(v)}" ${i === 0 ? 'checked' : ''}><span class="px-4">${U.esc(v)}</span></label>`).join('')}
+            </div>
+          </div>` : ''}
+          ${sizes.length ? `<div>
+            <span class="label">Tamanho</span>
+            <div class="flex flex-wrap gap-2">
+              ${sizes.map((v, i) => `<label class="opt"><input type="radio" name="msize" value="${U.esc(v)}" ${i === 0 ? 'checked' : ''}><span class="px-4">${U.esc(v)}</span></label>`).join('')}
             </div>
           </div>` : ''}
           <div class="flex items-center gap-3">
@@ -343,8 +350,10 @@
     const p = byId(id);
     if (!p || p.stock <= 0) return toast('Produto esgotado.');
     const vars = p.variations || [];
-    if (vars.length && !vars.includes(variation)) variation = vars[0];
-    if (!vars.length) variation = '';
+    const sizes = p.sizes || [];
+    const allowed = sizes.length ? (vars.length ? vars.flatMap(v => sizes.map(t => `${v} / ${t}`)) : sizes) : vars;
+    if (allowed.length && !allowed.includes(variation)) variation = allowed[0];
+    if (!allowed.length) variation = '';
     if (qtyInCart(id) + qty > p.stock) return toast(`Temos apenas ${p.stock} unidade(s) de ${p.name}.`);
     const key = `${id}|${variation}`;
     const it = S.cart.find(i => i.key === key);
@@ -693,6 +702,7 @@
 
       const add = e.target.closest('[data-add]');
       if (add) {
+        if ((byId(add.dataset.add)?.sizes || []).length) return openModal(add.dataset.add);
         const sel = add.closest('.card')?.querySelector('[data-var]');
         return addToCart(add.dataset.add, sel ? sel.value : '');
       }
@@ -700,7 +710,8 @@
       const madd = e.target.closest('[data-madd]');
       if (madd) {
         const v = $('input[name="mvar"]:checked', $('#modalBody'));
-        addToCart(madd.dataset.madd, v ? v.value : '', S.modalQty);
+        const t = $('input[name="msize"]:checked', $('#modalBody'));
+        addToCart(madd.dataset.madd, [v && v.value, t && t.value].filter(Boolean).join(' / '), S.modalQty);
         return closeModal();
       }
 
