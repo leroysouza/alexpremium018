@@ -1270,7 +1270,7 @@
         createdAt: new Date().toISOString(),
         status: 'Novo',
         customer: { name, phone },
-        payment: online ? 'Cartão online (SumUp)' : payment === 'Cartão' ? `Cartão ${parcels}x` : payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
+        payment: online ? 'Online SumUp (Pix/cartão)' : payment === 'Cartão' ? `Cartão ${parcels}x` : payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
         items,
         subtotal,
         discount,
