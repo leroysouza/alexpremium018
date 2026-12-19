@@ -356,8 +356,14 @@
       return txt ? JSON.parse(txt) : null;
     },
     async list(t) {
-      const rows = await this._f(`/rest/v1/${this._t(t)}?select=data&order=updated_at.desc&limit=5000`, { headers: this._h() });
-      return (rows || []).map(r => r.data);
+      // O Supabase devolve no máximo 1000 linhas por pedido: busca em páginas.
+      const out = [], PAGE = 1000;
+      for (let off = 0; off < 50000; off += PAGE) {
+        const rows = await this._f(`/rest/v1/${this._t(t)}?select=data&order=updated_at.desc,id.asc&limit=${PAGE}&offset=${off}`, { headers: this._h() });
+        (rows || []).forEach(r => out.push(r.data));
+        if (!rows || rows.length < PAGE) break;
+      }
+      return out;
     },
     async insert(t, row) {
       await this._f(`/rest/v1/${this._t(t)}`, { method: 'POST', headers: this._h({ Prefer: 'return=minimal' }), body: JSON.stringify({ id: row.id, data: row }) });
