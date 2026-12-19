@@ -77,6 +77,9 @@
    *   select data from ap018_coupons where id = upper(trim(code)) and coalesce((data->>'active')::boolean, true) limit 1
    * $$;
    * grant execute on function ap018_check_coupon(text) to anon, authenticated;
+   * -- Pagamento online (Edge Function ap018-pay usa service_role)
+   * grant select, update on ap018_orders to service_role; grant select on ap018_products to service_role;
+   * grant execute on function ap018_reserve_stock(jsonb) to service_role;
    *
    * Depois: Authentication > Users > Add user (ADMIN_EMAIL + senha) e, no admin, Backup > "Carregar produtos demo".
    */
