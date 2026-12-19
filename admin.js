@@ -9,7 +9,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   const S = {
-    products: [], orders: [], events: [], coupons: [],
+    products: [], orders: [], events: [], coupons: [], reviews: [],
     tab: 'dashboard',
     view: localStorage.getItem('ap018_order_view') || 'kanban',
     oq: '', ostatus: '', pq: '', pcat: '', cq: '', cseg: '',
@@ -111,8 +111,11 @@
 
   async function refresh(silent) {
     try {
-      const [products, orders, events, coupons] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => [])]);
-      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons;
+      const [products, orders, events, coupons, reviews] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => [])]);
+      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons; S.reviews = reviews;
+      const pend = reviews.filter(r => !r.approved).length;
+      $('#revBadge').textContent = pend;
+      $('#revBadge').classList.toggle('hidden', !pend);
       const n = orders.filter(o => o.status === 'Novo').length;
       const alerted = alertNewOrders(orders);
       document.title = (n ? `(${n}) ` : '') + 'Painel | Alex Premium 018';
@@ -126,12 +129,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
@@ -484,6 +487,9 @@
     el.image.value = p?.image || '';
     el.images.value = (p?.images || []).join('\n');
     el.description.value = p?.description || '';
+    el.brand.value = p?.brand || '';
+    el.specs.value = p?.specs || '';
+    el.sizeChart.value = p?.sizeChart || '';
     el.active.checked = p ? p.active !== false : true;
     el.bestSeller.checked = !!p?.bestSeller;
     updateMargin();
@@ -533,6 +539,9 @@
       sizes: el.sizes.value.split(',').map(s => s.trim()).filter(Boolean),
       images: el.images.value.split('\n').map(s => s.trim()).filter(Boolean),
       description: el.description.value.trim(),
+      brand: el.brand.value.trim(),
+      specs: el.specs.value.trim(),
+      sizeChart: el.sizeChart.value.trim(),
       active: el.active.checked,
       bestSeller: el.bestSeller.checked
     };
@@ -623,16 +632,61 @@
     </div>`).join('') : '<div class="kpi text-center py-10 text-slate-500">Os clientes aparecem aqui conforme os pedidos chegam.</div>';
   }
 
+  /* ================== AVALIAÇÕES ================== */
+  function renderReviews() {
+    const f = $('#revFilter').value, ty = $('#revType').value;
+    const list = S.reviews.filter(r => (f === 'all' || (f === 'pending' ? !r.approved : r.approved)) && (!ty || (r.type || 'review') === ty));
+    const orderOk = r => r.order && S.orders.some(o => o.id === r.order && (o.items || []).some(i => i.productId === r.productId));
+    $('#reviewsList').innerHTML = list.length ? list.map(r => {
+      const q = r.type === 'question';
+      return `<div class="kpi !p-3 space-y-2">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="st ${q ? 'st-Enviado' : 'st-Pago'}">${q ? 'Pergunta' : '★'.repeat(Number(r.rating) || 0)}</span>
+          <b>${U.esc(r.name || 'Cliente')}</b>
+          <span class="text-xs text-slate-500">${new Date(r.createdAt).toLocaleString('pt-BR')} · ${U.esc(r.productName || r.productId)}</span>
+          ${r.order ? `<span class="text-xs ${orderOk(r) ? 'text-green-700' : 'text-red-600'}">pedido ${U.esc(r.order)} ${orderOk(r) ? '✓ confere' : '✗ não confere'}</span>` : ''}
+          ${r.approved ? '<span class="text-xs text-green-700 font-semibold">publicada</span>' : ''}
+        </div>
+        ${r.text ? `<p class="text-sm whitespace-pre-line">${U.esc(r.text)}</p>` : ''}
+        ${!q && r.recommend === false ? '<p class="text-xs text-red-600">Não recomenda</p>' : ''}
+        <div class="flex gap-2 items-center">
+          <input class="field !h-9 !text-sm flex-1" data-revanswer="${U.esc(r.id)}" value="${U.esc(r.answer || '')}" placeholder="${q ? 'Resposta (obrigatória para publicar)' : 'Resposta da loja (opcional)'}">
+          <button class="btn-primary h-9 px-3 text-xs whitespace-nowrap" data-revok="${U.esc(r.id)}">${r.approved ? 'Salvar' : q ? 'Responder e publicar' : 'Aprovar'}</button>
+          ${r.approved ? `<button class="btn-ghost h-9 px-3 text-xs" data-revhide="${U.esc(r.id)}">Ocultar</button>` : ''}
+          <button class="btn-ghost h-9 px-2 text-xs !text-red-600" data-revdel="${U.esc(r.id)}" aria-label="Excluir">🗑</button>
+        </div>
+      </div>`;
+    }).join('') : '<div class="kpi text-center py-8 text-slate-500">Nada por aqui.</div>';
+  }
+
+  async function reviewAction(t) {
+    const ok = t.closest('[data-revok]'), hide = t.closest('[data-revhide]'), del = t.closest('[data-revdel]');
+    const id = (ok || hide || del).dataset.revok || (ok || hide || del).dataset.revhide || (ok || hide || del).dataset.revdel;
+    const r = S.reviews.find(x => x.id === id);
+    if (!r) return;
+    try {
+      if (del) { if (!confirm('Excluir esta mensagem?')) return; await DB.deleteReview(id); toast('Excluída'); }
+      else if (hide) { await DB.saveReview({ ...r, approved: false }); toast('Ocultada da loja'); }
+      else {
+        const answer = $(`[data-revanswer="${CSS.escape(id)}"]`).value.trim();
+        if (r.type === 'question' && !answer) return toast('Escreva a resposta antes de publicar.');
+        await DB.saveReview({ ...r, answer: answer || undefined, approved: true, answeredAt: answer ? new Date().toISOString() : r.answeredAt });
+        toast('Publicada na loja');
+      }
+      await refresh(true);
+    } catch (err) { handleError(err); }
+  }
+
   /* ================== CUPONS ================== */
   function renderCoupons() {
-    const used = code => S.orders.filter(o => o.coupon === code && isValid(o));
+    const used = code => S.orders.filter(o => (o.couponCode || o.coupon) === code && isValid(o));
     $('#couponsList').innerHTML = S.coupons.length ? S.coupons.slice().sort((a, b) => a.id.localeCompare(b.id)).map(c => {
       const u = used(c.id);
       const expired = c.expires && new Date(c.expires + 'T23:59:59') < new Date();
       return `<div class="kpi !p-3 flex flex-wrap items-center gap-3 ${c.active === false || expired ? 'opacity-60' : ''}">
         <span class="font-black tracking-wider text-lg">${U.esc(c.id)}</span>
         <span class="st st-Pago">${c.type === 'fixed' ? U.money(c.value) : String(c.value).replace('.', ',') + '%'} off</span>
-        <span class="text-xs text-slate-500 flex-1">${c.minOrder ? 'mín. ' + U.money(c.minOrder) + ' · ' : ''}${c.expires ? (expired ? 'expirou em ' : 'até ') + new Date(c.expires + 'T12:00:00').toLocaleDateString('pt-BR') + ' · ' : ''}${u.length} uso(s) · ${U.money(u.reduce((s, o) => s + (Number(o.discount) || 0), 0))} em descontos</span>
+        <span class="text-xs text-slate-500 flex-1">${c.minOrder ? 'mín. ' + U.money(c.minOrder) + ' · ' : ''}${c.expires ? (expired ? 'expirou em ' : 'até ') + new Date(c.expires + 'T12:00:00').toLocaleDateString('pt-BR') + ' · ' : ''}${u.length} uso(s) · ${U.money(u.reduce((s, o) => s + (Number(o.couponDiscount ?? o.discount) || 0), 0))} em descontos</span>
         <button class="btn-ghost h-8 px-2 text-xs" data-cpcopy="${U.esc(c.id)}">🔗 Link</button>
         <button class="switch ${c.active !== false ? 'on' : ''}" data-cptoggle="${U.esc(c.id)}" aria-label="Ativar ou pausar cupom"></button>
         <button class="btn-ghost h-8 px-2 text-xs !text-red-600" data-cpdel="${U.esc(c.id)}" aria-label="Excluir cupom">🗑</button>
@@ -653,7 +707,7 @@
   }
 
   /* ================== BACKUP ================== */
-  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'sizes', 'active', 'bestSeller', 'image', 'images', 'description', 'createdAt'];
+  const PCOLS = ['id', 'name', 'category', 'tag', 'price', 'oldPrice', 'cost', 'stock', 'sold', 'variations', 'sizes', 'active', 'bestSeller', 'image', 'images', 'description', 'brand', 'specs', 'sizeChart', 'createdAt'];
   const OCOLS = ['id', 'createdAt', 'status', 'customer', 'phone', 'payment', 'delivery', 'cep', 'address', 'items', 'subtotal', 'coupon', 'discount', 'total', 'note', 'tracking', 'adminNote', 'stockDeducted'];
   const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
@@ -710,6 +764,9 @@
           sold: parseInt(r.sold, 10) || existing?.sold || 0,
           variations: String(r.variations || '').split(/[|,]/).map(s => s.trim()).filter(Boolean),
           sizes: String(r.sizes || '').split(/[|,]/).map(s => s.trim()).filter(Boolean),
+          brand: r.brand || existing?.brand || '',
+          specs: r.specs || existing?.specs || '',
+          sizeChart: r.sizeChart || existing?.sizeChart || '',
           active: r.active === undefined || r.active === '' ? true : bool(r.active),
           bestSeller: bool(r.bestSeller),
           image: r.image || '',
@@ -755,6 +812,8 @@
     $('#orderStatusFilter').addEventListener('change', e => { S.ostatus = e.target.value; renderOrders(); });
     $('#productSearch').addEventListener('input', e => { S.pq = e.target.value.trim(); renderProducts(); });
     $('#productCatFilter').addEventListener('change', e => { S.pcat = e.target.value; renderProducts(); });
+    $('#revFilter').addEventListener('change', renderReviews);
+    $('#revType').addEventListener('change', renderReviews);
     $('#newProductBtn').addEventListener('click', () => openProductForm(null));
 
     document.addEventListener('change', e => {
@@ -820,6 +879,8 @@
         const p = S.products.find(x => x.id === stk.dataset.id);
         return saveProductSafe({ ...p, stock: Math.max(0, (Number(p.stock) || 0) + Number(stk.dataset.stock)) }, `Estoque: ${Math.max(0, (Number(p.stock) || 0) + Number(stk.dataset.stock))}`);
       }
+
+      if (t.closest('[data-revok], [data-revhide], [data-revdel]')) return reviewAction(t);
 
       const cpt = t.closest('[data-cptoggle]');
       if (cpt) {

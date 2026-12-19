@@ -30,7 +30,20 @@
     PHP_API_URL: 'https://seudominio.com.br/api.php',
     // CONFIGURAR: pagamento online (InfinitePay via Edge Function ap018-pay). true só depois de configurar a InfiniteTag no Supabase
     PAY_ONLINE: false,
-    PAY_URL: 'https://vcqbxppzwrunabewgkzv.supabase.co/functions/v1/ap018-pay'
+    PAY_URL: 'https://vcqbxppzwrunabewgkzv.supabase.co/functions/v1/ap018-pay',
+    // CONFIGURAR: desconto no Pix (%), parcelas no cartão (máximo e quantas sem juros) e parcela mínima
+    PIX_DISCOUNT: 5,
+    CARD_MAX: 12,
+    CARD_FREE: 3,
+    CARD_MIN_PARCEL: 10,
+    // CONFIGURAR: frete. Preço null = combinado no WhatsApp. Prazos em dias úteis [mín, máx] (estimativa)
+    SHIPPING: {
+      LOCAL_CEPS: [[16000000, 16999999], [19000000, 19999999]], // Região 018 (Araçatuba, Pres. Prudente e região)
+      LOCAL_PRICE: null,
+      LOCAL_DAYS: [1, 2],
+      FREE_ABOVE: null, // ex.: 299 = frete grátis na Região 018 acima de R$ 299
+      BR_DAYS: { SP: [3, 6], SE: [4, 8], S: [5, 9], CO: [5, 10], NE: [7, 13], N: [8, 15] }
+    }
   };
 
   /*
@@ -81,6 +94,15 @@
    * grant select, update on ap018_orders to service_role; grant select on ap018_products to service_role;
    * grant execute on function ap018_reserve_stock(jsonb) to service_role;
    *
+   * -- Avaliações e perguntas (cliente envia, admin aprova/responde)
+   * create table ap018_reviews (id text primary key, data jsonb not null, updated_at timestamptz default now());
+   * alter table ap018_reviews enable row level security;
+   * create policy ap018_pub_read_reviews on ap018_reviews for select using (coalesce((data->>'approved')::boolean, false));
+   * create policy ap018_pub_insert_reviews on ap018_reviews for insert with check (not coalesce((data->>'approved')::boolean, false) and data->>'answer' is null and length(data::text) < 5000);
+   * create policy ap018_admin_reviews on ap018_reviews for all to authenticated
+   *   using (auth.jwt()->>'email' = 'admin@alexpremium018.com') with check (auth.jwt()->>'email' = 'admin@alexpremium018.com');
+   * grant select, insert on ap018_reviews to anon; grant all on ap018_reviews to authenticated;
+   *
    * Depois: Authentication > Users > Add user (ADMIN_EMAIL + senha) e, no admin, Backup > "Carregar produtos demo".
    */
 
@@ -89,10 +111,11 @@
     orders: 'ap018_orders',
     events: 'ap018_events',
     coupons: 'ap018_coupons',
+    reviews: 'ap018_reviews',
     seeded: 'ap018_seeded_v1',
     session: 'ap018_admin_session'
   };
-  const TABLES = ['products', 'orders', 'events', 'coupons'];
+  const TABLES = ['products', 'orders', 'events', 'coupons', 'reviews'];
   const MAX_EVENTS = 5000;
 
   /* ================== PRODUTOS DEMO ================== */
@@ -403,6 +426,18 @@
     getCoupons() { return A.list('coupons'); },
     saveCoupon(c) { c.updatedAt = nowISO(); return A.upsert('coupons', c); },
     deleteCoupon(id) { return A.remove('coupons', id); },
+    // Avaliações/perguntas: a loja só recebe as aprovadas (RLS); no modo local filtra aqui
+    async getReviews(all) {
+      const list = await A.list('reviews').catch(() => []);
+      return (all ? list : list.filter(r => r.approved)).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    },
+    addReview(r) {
+      const row = { ...r, id: U.uid(r.type === 'question' ? 'q' : 'r'), approved: false, createdAt: nowISO() };
+      delete row.answer;
+      return A.insert('reviews', row);
+    },
+    saveReview(r) { r.updatedAt = nowISO(); return A.upsert('reviews', r); },
+    deleteReview(id) { return A.remove('reviews', id); },
     async pay(action, data) {
       const r = await fetch(CONFIG.PAY_URL, {
         method: 'POST',
@@ -432,8 +467,8 @@
     },
     adjustStock(items, sign) { return applyStock(A, items, sign); },
     async exportAll() {
-      const [products, orders, events] = await Promise.all(TABLES.map(t => A.list(t)));
-      return { app: 'alexpremium018', version: 1, backend: A.name, exportedAt: nowISO(), products, orders, events };
+      const [products, orders, events, coupons, reviews] = await Promise.all(TABLES.map(t => A.list(t).catch(() => [])));
+      return { app: 'alexpremium018', version: 1, backend: A.name, exportedAt: nowISO(), products, orders, events, coupons, reviews };
     },
     async importAll(data) {
       for (const t of TABLES) if (Array.isArray(data[t])) await A.replace(t, data[t]);

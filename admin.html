@@ -68,6 +68,7 @@
         <button class="tab-btn" data-tab="customers">👥 Clientes</button>
         <button class="tab-btn" data-tab="products">📦 Produtos</button>
         <button class="tab-btn" data-tab="coupons">🏷️ Cupons</button>
+        <button class="tab-btn" data-tab="reviews">⭐ Avaliações <span id="revBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
         <button class="tab-btn" data-tab="market">🛒 Marketplaces</button>
         <button class="tab-btn" data-tab="backup">💾 Backup</button>
       </nav>
@@ -169,6 +170,24 @@
         </form>
         <div id="couponsList" class="space-y-2"></div>
         <p class="text-xs text-slate-500">O cliente digita o cupom no carrinho ou abre o link da loja com ?cupom=CODIGO. Salvar um código que já existe atualiza esse cupom.</p>
+      </section>
+
+      <!-- Avaliações e perguntas -->
+      <section id="tab-reviews" class="hidden space-y-4">
+        <div class="flex flex-wrap gap-2 items-center">
+          <select id="revFilter" class="field !h-10 !w-auto">
+            <option value="pending">Aguardando aprovação</option>
+            <option value="approved">Publicadas</option>
+            <option value="all">Todas</option>
+          </select>
+          <select id="revType" class="field !h-10 !w-auto">
+            <option value="">Avaliações e perguntas</option>
+            <option value="review">Só avaliações</option>
+            <option value="question">Só perguntas</option>
+          </select>
+        </div>
+        <div id="reviewsList" class="space-y-2"></div>
+        <p class="text-xs text-slate-500">Avaliações e perguntas enviadas na página do produto só aparecem na loja depois de aprovadas aqui. "Pedido confere" = o código informado existe e tem esse produto.</p>
       </section>
 
       <!-- Marketplaces -->
@@ -279,6 +298,20 @@
           <label class="label" for="pfDesc">Descrição</label>
           <textarea id="pfDesc" name="description" rows="3" class="field"></textarea>
         </div>
+        <div class="col-span-2">
+          <label class="label" for="pfBrand">Marca</label>
+          <input id="pfBrand" name="brand" class="field" placeholder="Ex.: Adidas, Natura, JBL">
+        </div>
+        <div class="col-span-2">
+          <label class="label" for="pfSpecs">Ficha técnica (uma por linha, "Característica: valor")</label>
+          <textarea id="pfSpecs" name="specs" rows="4" class="field" placeholder="Material: Poliéster&#10;Gênero: Masculino&#10;Garantia: 90 dias"></textarea>
+          <p class="text-[11px] text-slate-500 mt-1">As 4 primeiras viram "Principais características" na página do produto.</p>
+        </div>
+        <div class="col-span-2">
+          <label class="label" for="pfChart">Tabela de medidas (opcional, colunas separadas por ;)</label>
+          <textarea id="pfChart" name="sizeChart" rows="3" class="field" placeholder="Tamanho;Busto;Comprimento&#10;P;88;64&#10;M;94;66"></textarea>
+          <p class="text-[11px] text-slate-500 mt-1">Vazio = a loja mostra uma tabela de referência para P/M/G/GG ou numeração de calçado.</p>
+        </div>
         <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="active" class="w-4 h-4 accent-ink"> Ativo na vitrine</label>
         <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="bestSeller" class="w-4 h-4 accent-ink"> Destaque "Mais Vendidos"</label>
       </div>
@@ -297,8 +330,8 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=8"></script>
-  <script src="admin.js?v=8"></script>
+  <script src="db.js?v=9"></script>
+  <script src="admin.js?v=9"></script>
   <script src="marketplace.js?v=4"></script>
 </body>
 </html>
