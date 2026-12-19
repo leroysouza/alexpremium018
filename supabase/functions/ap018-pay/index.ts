@@ -3,6 +3,7 @@
 // Secrets (prefixo AP018_ porque o projeto Supabase é compartilhado com outro site):
 //   AP018_SUMUP_KEY = chave de API secreta da SumUp (sup_sk_...). Se existir, a SumUp é usada.
 //   AP018_SUMUP_MERCHANT = código do comerciante (padrão MJPYR75T).
+//   AP018_PIX_DISCOUNT = % de desconto no Pix online (padrão 5).
 //   INFINITEPAY_HANDLE = InfiniteTag sem o "$" (alternativa, usada se não houver chave SumUp).
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY já existem em toda Edge Function.
 
@@ -15,6 +16,7 @@ const SUMUP_KEY = (Deno.env.get('AP018_SUMUP_KEY') || '').trim();
 const SUMUP_MERCHANT = (Deno.env.get('AP018_SUMUP_MERCHANT') || 'MJPYR75T').trim();
 const SUMUP_API = 'https://api.sumup.com/v0.1';
 const PROVIDER = SUMUP_KEY ? 'sumup' : 'infinitepay';
+const PIX_PCT = Number(Deno.env.get('AP018_PIX_DISCOUNT') ?? 5); // desconto do Pix online, igual ao Pix manual
 const ORDERS = 'ap018_orders';
 const SELF = `${SB_URL}/functions/v1/ap018-pay`;
 
@@ -52,6 +54,14 @@ async function saveOrder(o: Order) {
 const cents = (v: number) => Math.round(Number(v || 0) * 100);
 const orderTotal = (o: Order) => Number(o.total ?? o.subtotal ?? 0);
 const isPaid = (o: Order) => o.payStatus === 'paid';
+const round2 = (v: number) => Math.round(v * 100) / 100;
+// Valor no Pix online: total menos PIX_PCT% sobre (subtotal - cupom), igual ao Pix manual da loja.
+function pixAmount(o: Order) {
+  if (Number(o.pixDiscount) > 0 || !(PIX_PCT > 0)) return orderTotal(o);
+  const base = Math.max(0, Number(o.subtotal || 0) - Number(o.couponDiscount ?? o.discount ?? 0));
+  return round2(orderTotal(o) - round2(base * PIX_PCT / 100));
+}
+const methodAmount = (o: Order, m: string) => (m === 'pix' ? pixAmount(o) : orderTotal(o));
 
 function linkItems(o: Order) {
   const items = (o.items || []).filter((i: any) => i.qty > 0);
@@ -101,47 +111,65 @@ async function check(orderId: string, transaction_nsu: string, slug: string) {
 const sumup = (path: string, init: RequestInit = {}) =>
   fetch(`${SUMUP_API}${path}`, { ...init, headers: { Authorization: `Bearer ${SUMUP_KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) } });
 
-async function createSumup(o: Order) {
+async function createSumup(o: Order, amount: number, method: string) {
   const r = await sumup('/checkouts', {
     method: 'POST',
     body: JSON.stringify({
-      checkout_reference: `${o.id}-${Date.now().toString(36)}`,
-      amount: Math.round(orderTotal(o) * 100) / 100,
+      checkout_reference: `${o.id}-${method[0]}${Date.now().toString(36)}`,
+      amount: round2(amount),
       currency: 'BRL',
       merchant_code: SUMUP_MERCHANT,
-      description: `Alex Premium 018 - pedido #${o.id}`,
+      description: `Alex Premium 018 - pedido #${o.id}${method === 'pix' ? ' (Pix)' : ''}`,
       redirect_url: `${SITE_URL}?pedido=${encodeURIComponent(o.id)}`,
       return_url: `${SELF}?sumup=1`,
       hosted_checkout: { enabled: true }
     })
   });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok || !d.hosted_checkout_url || !/^https:\/\/[a-z0-9.-]*sumup\.com\//.test(d.hosted_checkout_url)) {
+  if (!r.ok || !d.id) {
     console.error('sumup_create', r.status, JSON.stringify(d).slice(0, 300));
     throw new Error('gateway');
   }
-  // Página própria com o widget da SumUp (permite parcelar); a página hospedada fica de reserva.
-  const url = `${SITE_URL}pagar.html?c=${encodeURIComponent(d.id)}&pedido=${encodeURIComponent(o.id)}`;
-  return { url, checkoutId: d.id as string, hostedUrl: d.hosted_checkout_url as string };
+  const hosted = /^https:\/\/[a-z0-9.-]*sumup\.com\//.test(d.hosted_checkout_url || '') ? d.hosted_checkout_url : '';
+  return { id: d.id as string, hostedUrl: hosted as string };
+}
+const payPage = (o: Order) => `${SITE_URL}pagar.html?pedido=${encodeURIComponent(o.id)}`;
+// Todos os checkouts SumUp do pedido: um por forma (pix/card) + o antigo (checkoutId).
+function sumupCheckouts(o: Order): [string, string][] {
+  const list: [string, string][] = Object.entries(o.pay?.checkouts || {}).map(([m, c]: [string, any]) => [m, String(c?.id || '')]);
+  if (o.pay?.checkoutId && !list.some(([, id]) => id === o.pay.checkoutId)) list.push(['card', o.pay.checkoutId]);
+  return list.filter(([, id]) => id);
 }
 
 // Consulta a SumUp (nunca confia só no navegador/webhook) e marca o pedido como Pago.
 async function confirmSumup(o: Order) {
-  const cid = o.pay?.checkoutId;
-  if (!cid || !SUMUP_KEY) return { ok: true, paid: false, order: pub(o) };
-  const r = await sumup(`/checkouts/${encodeURIComponent(cid)}`);
-  const c = await r.json().catch(() => ({}));
-  const tx = (c.transactions || []).find((t: any) => t.status === 'SUCCESSFUL') || {};
-  const paid = Number(c.amount ?? tx.amount ?? 0);
-  if (!(r.ok && c.status === 'PAID' && cents(paid) >= cents(orderTotal(o)))) {
-    console.log('sumup not paid', o.id, r.status, c.status);
-    return { ok: true, paid: false, order: pub(o) };
+  if (!SUMUP_KEY) return { ok: true, paid: false, order: pub(o) };
+  for (const [m, cid] of sumupCheckouts(o)) {
+    const r = await sumup(`/checkouts/${encodeURIComponent(cid)}`);
+    const c = await r.json().catch(() => ({}));
+    const tx = (c.transactions || []).find((t: any) => t.status === 'SUCCESSFUL') || {};
+    const paid = Number(c.amount ?? tx.amount ?? 0);
+    if (!(r.ok && c.status === 'PAID' && cents(paid) >= cents(methodAmount(o, m)))) {
+      console.log('sumup not paid', o.id, m, r.status, c.status);
+      continue;
+    }
+    const isPix = (tx.payment_type || '').toLowerCase() === 'pix';
+    if (m === 'pix' && cents(paid) < cents(orderTotal(o))) {
+      // pagou o valor com desconto do Pix: registra o desconto no pedido
+      const pd = round2(orderTotal(o) - paid);
+      o.pixDiscount = round2(Number(o.pixDiscount || 0) + pd);
+      o.discount = round2(Number(o.discount || 0) + pd);
+      o.coupon = [o.coupon, `Pix online ${PIX_PCT}%`].filter(Boolean).join(' + ');
+      o.total = round2(paid);
+    }
+    await markPaid(o, {
+      provider: 'sumup', checkoutId: cid, transaction_code: tx.transaction_code || '', method: isPix ? 'pix' : 'credit_card',
+      installments: tx.installments_count || 1, paidAmount: paid, receipt: o.pay?.receipt || '',
+      ...(m === 'pix' && !isPix ? { note: 'checkout do Pix pago com outra forma' } : {})
+    });
+    return { ok: true, paid: true, order: pub(o) };
   }
-  await markPaid(o, {
-    provider: 'sumup', checkoutId: cid, transaction_code: tx.transaction_code || '', method: (tx.payment_type || '').toLowerCase() === 'pix' ? 'pix' : 'credit_card',
-    installments: tx.installments_count || 1, paidAmount: paid, receipt: o.pay?.receipt || ''
-  });
-  return { ok: true, paid: true, order: pub(o) };
+  return { ok: true, paid: false, order: pub(o) };
 }
 
 async function markPaid(o: Order, pay: Record<string, unknown>) {
@@ -202,7 +230,7 @@ Deno.serve(async req => {
         const c = await r.json().catch(() => ({}));
         const oid = String(c.checkout_reference || '').replace(/-[a-z0-9]+$/, '');
         const o = /^AP-\d{4,6}$/.test(oid) ? await getOrder(oid) : null;
-        if (o && !isPaid(o) && o.pay?.checkoutId === cid) await confirmSumup(o);
+        if (o && !isPaid(o) && sumupCheckouts(o).some(([, id]) => id === cid)) await confirmSumup(o);
       }
       return json({ ok: true });
     }
@@ -221,14 +249,37 @@ Deno.serve(async req => {
       if (isPaid(o)) return json({ paid: true, order: pub(o) });
       if (o.status === 'Cancelado') return json({ error: 'cancelled' }, 409);
       if (orderTotal(o) < 1) return json({ error: 'amount' }, 400);
+      const amounts = { pix: pixAmount(o), card: orderTotal(o), pct: PIX_PCT };
+      if (PROVIDER === 'sumup') {
+        // forma escolhida no checkout da loja: pedido "Pix..." só paga no Pix, "Cartão..." só no cartão
+        const methods = /^pix/i.test(o.payment || '') ? ['pix'] : /^cart/i.test(o.payment || '') ? ['card'] : ['pix', 'card'];
+        const m = methods.includes(body.method) ? body.method : '';
+        if (body.method && !m) return json({ error: 'method', methods }, 400);
+        const prev = o.pay?.provider === 'sumup' ? o.pay : {};
+        const checkouts = { ...(prev.checkouts || {}) };
+        let checkoutId = '';
+        if (m) {
+          const want = cents(methodAmount(o, m)), c = checkouts[m];
+          // checkout da SumUp expira; reaproveita só se tem menos de 25 min e o mesmo valor
+          if (c?.id && c.amountCents === want && Date.now() - new Date(c.createdAt || 0).getTime() < 25 * 60000) checkoutId = c.id;
+          else {
+            const n = await createSumup(o, want / 100, m);
+            checkouts[m] = { id: n.id, amountCents: want, hostedUrl: n.hostedUrl, createdAt: new Date().toISOString() };
+            checkoutId = n.id;
+          }
+        }
+        const url = payPage(o);
+        if (m || prev.url !== url || o.payStatus !== 'pending') {
+          o.pay = { ...prev, provider: 'sumup', url, checkouts, createdAt: prev.createdAt || new Date().toISOString() };
+          o.payStatus = 'pending';
+          await saveOrder(o);
+        }
+        return json({ url, checkoutId, amount: m ? methodAmount(o, m) : undefined, methods, ...amounts });
+      }
       const amount = cents(orderTotal(o));
-      // link da SumUp expira em 30 min; o da InfinitePay pode ser reaproveitado
-      const fresh = o.pay?.provider !== 'sumup' || Date.now() - new Date(o.pay?.createdAt || 0).getTime() < 25 * 60000;
-      if (o.pay?.url && o.pay?.amountCents === amount && o.pay?.provider === PROVIDER && fresh) return json({ url: o.pay.url });
-      let link: string, checkoutId = '', hostedUrl = '';
-      if (PROVIDER === 'sumup') ({ url: link, checkoutId, hostedUrl } = await createSumup(o));
-      else link = await createLink(o);
-      o.pay = { provider: PROVIDER, url: link, checkoutId, hostedUrl, amountCents: amount, createdAt: new Date().toISOString() };
+      if (o.pay?.url && o.pay?.amountCents === amount && o.pay?.provider === PROVIDER) return json({ url: o.pay.url });
+      const link = await createLink(o);
+      o.pay = { provider: PROVIDER, url: link, amountCents: amount, createdAt: new Date().toISOString() };
       o.payStatus = 'pending';
       await saveOrder(o);
       return json({ url: link });

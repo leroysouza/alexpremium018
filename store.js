@@ -267,6 +267,9 @@
   const pixOffOf = v => round2(v * (Number(CONFIG.PIX_DISCOUNT) || 0) / 100);
   const pixPrice = v => round2(v - pixOffOf(v));
   const freeParcels = v => Math.max(1, Math.min(Number(CONFIG.CARD_FREE) || 1, Math.floor(v / (Number(CONFIG.CARD_MIN_PARCEL) || 1))));
+  // Total no cartão em n parcelas (sem juros até CARD_FREE; acima, soma a taxa repassada da operadora).
+  const cardTotal = (v, n) => n <= freeParcels(v) ? round2(v) : round2(v * (1 + (Number((CONFIG.CARD_FEES || {})[n]) || 0) / 100));
+  const parcelLabel = (v, n) => n === 1 ? `1x de ${U.money(v)} (à vista)` : n <= freeParcels(v) ? `${n}x de ${U.money(v / n)} sem juros` : `${n}x de ${U.money(cardTotal(v, n) / n)} · total ${U.money(cardTotal(v, n))}`;
   const maxParcels = v => Math.max(1, Math.min(Number(CONFIG.CARD_MAX) || 1, Math.floor(v / (Number(CONFIG.CARD_MIN_PARCEL) || 1))));
   const gallery = p => [p.image, ...(p.images || [])].filter(Boolean);
   const stars = (n, cls = '') => `<span class="stars ${cls}" aria-label="${n.toFixed(1)} de 5">${[1, 2, 3, 4, 5].map(i => `<i class="${n >= i - 0.25 ? 'on' : n >= i - 0.75 ? 'half' : ''}">★</i>`).join('')}</span>`;
@@ -750,8 +753,8 @@
   function parcelsHtml(v) {
     const max = maxParcels(v), free = freeParcels(v);
     let rows = `<tr><td>Pix</td><td colspan="2"><b class="text-[#4ADE80]">${U.money(pixPrice(v))}</b>${CONFIG.PIX_DISCOUNT ? ` (${CONFIG.PIX_DISCOUNT}% off)` : ''}</td></tr>`;
-    for (let n = 1; n <= max; n++) rows += `<tr><td>${n}x</td><td>${n <= free ? U.money(v / n) : '—'}</td><td>${n === 1 ? 'à vista' : n <= free ? 'sem juros' : 'com acréscimo da operadora'}</td></tr>`;
-    return `<table class="pdp-table"><tbody>${rows}</tbody></table><p class="text-xs text-slate-500 mt-3">${free > 1 ? `Acima de ${free}x` : 'No parcelado'} o acréscimo da operadora é informado no fechamento do pedido.</p>`;
+    for (let n = 1; n <= max; n++) rows += `<tr><td>${n}x</td><td>${U.money(cardTotal(v, n) / n)}</td><td>${n === 1 ? 'à vista' : n <= free ? 'sem juros' : `total ${U.money(cardTotal(v, n))}`}</td></tr>`;
+    return `<table class="pdp-table"><tbody>${rows}</tbody></table><p class="text-xs text-slate-500 mt-3">${free > 1 ? `Acima de ${free}x` : 'No parcelado'} os valores incluem o acréscimo da operadora (aproximado; o valor exato aparece na tela de pagamento).</p>`;
   }
 
   async function submitReview(f, type) {
@@ -1130,11 +1133,11 @@
     const max = maxParcels(base), free = freeParcels(base);
     const sel = $('#fParcels');
     const prev = Number(sel.value) || 1;
-    sel.innerHTML = Array.from({ length: max }, (_, i) => i + 1).map(n => `<option value="${n}">${n}x ${n <= free ? `de ${U.money(base / n)} sem juros` : '(com acréscimo da operadora)'}</option>`).join('');
+    sel.innerHTML = Array.from({ length: max }, (_, i) => i + 1).map(n => `<option value="${n}">${parcelLabel(base, n)}</option>`).join('');
     sel.value = String(Math.min(prev, max));
     const cash = t.del !== 'Envio Brasil';
     $('#cashOpt').classList.toggle('hidden', !cash);
-    if (!cash && radio('payment') === 'Dinheiro') ckForm().querySelector('input[name="payment"][value="Pix"]').checked = true;
+    if (!cash && radio('payment') === 'Entrega') ckForm().querySelector('input[name="payment"][value="Pix"]').checked = true;
     const f = ckForm();
     const addr = t.del === 'Retirada' ? 'Retirada combinada no WhatsApp' : fullAddress(f);
     $('#ckReview').innerHTML = `<div class="flex justify-between gap-2"><b class="text-white">${U.esc(f.name.value.trim())}</b><button type="button" class="underline text-xs" data-step-go="2">alterar</button></div>
@@ -1145,7 +1148,8 @@
 
   function payLabel() {
     const p = radio('payment');
-    $('#checkoutLbl').textContent = p === 'Online' ? 'Ir para o pagamento' : 'Finalizar pelo WhatsApp';
+    const online = CONFIG.PAY_ONLINE && (p === 'Pix' || p === 'Cartão');
+    $('#checkoutLbl').textContent = online ? 'Ir para o pagamento' : 'Finalizar pelo WhatsApp';
     $('#parcelsWrap').classList.toggle('hidden', p !== 'Cartão');
   }
 
@@ -1237,7 +1241,7 @@
     btn.disabled = true;
     const original = btn.innerHTML;
     btn.textContent = 'Registrando pedido...';
-    const online = payment === 'Online';
+    const online = !!CONFIG.PAY_ONLINE && (payment === 'Pix' || payment === 'Cartão');
     const win = online ? null : window.open('', '_blank');
 
     try {
@@ -1270,7 +1274,7 @@
         createdAt: new Date().toISOString(),
         status: 'Novo',
         customer: { name, phone },
-        payment: online ? 'Online SumUp (Pix/cartão)' : payment === 'Cartão' ? `Cartão ${parcels}x` : payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
+        payment: payment === 'Pix' ? (online ? 'Pix online (SumUp)' : 'Pix') : payment === 'Cartão' ? `Cartão ${online ? 'online ' : ''}${parcels}x` : payment === 'Entrega' ? 'Na entrega (maquininha/dinheiro)' : payment, delivery, cep: cep ? cep.replace(/(\d{5})(\d{3})/, '$1-$2') : '', address, note,
         items,
         subtotal,
         discount,
@@ -1304,7 +1308,7 @@
       closeCart();
       if (online) {
         btn.textContent = 'Abrindo pagamento...';
-        try { return await goPay(order.id); }
+        try { return await goPay(order.id, payment === 'Pix' ? 'pix' : 'card'); }
         catch (err) { console.error(err); toast('Pagamento online indisponível agora. Finalize pelo WhatsApp.'); }
       }
       S.lastOrder = order.id;
@@ -1324,12 +1328,12 @@
 
   /* ---------- Pagamento online ---------- */
   const PAY_KEY = 'ap018_paying';
-  async function goPay(orderId) {
+  async function goPay(orderId, method) {
     const d = await DB.pay('create', { orderId });
     if (d.paid) return showPay(orderId, true);
     if (!d.url || !(/^https:\/\/(checkout\.infinitepay\.(io|com\.br)|[a-z0-9.-]*sumup\.com)\//.test(d.url) || d.url.startsWith(new URL('pagar.html', location.href).href) || /^https:\/\/alexpremium018\.com\.br\/pagar\.html\?/.test(d.url))) throw new Error('url');
     sessionStorage.setItem(PAY_KEY, orderId);
-    window.location.href = d.url;
+    window.location.href = d.url + (method && /pagar\.html\?/.test(d.url) ? `&m=${method}` : '');
   }
 
   function showPay(orderId, paid, pending) {
@@ -1528,7 +1532,13 @@
     const cq = new URLSearchParams(location.search).get('cupom');
     if (cq) $('#couponInput').value = cq.toUpperCase();
     $('#year').textContent = new Date().getFullYear();
-    if (CONFIG.PAY_ONLINE) { $('#payOnlineOpt').classList.remove('hidden'); $('#successPay').classList.remove('hidden'); }
+    if (CONFIG.PAY_ONLINE) {
+      $('#successPay').classList.remove('hidden');
+      $('#payPixTitle').textContent = '⚡ Pix no site';
+      $('#payPixSub').textContent = 'QR Code ou copia e cola · aprovação na hora';
+      $('#payCardTitle').textContent = '💳 Cartão de crédito no site';
+      $('#payCardSub').textContent = 'À vista ou em até 12x · pagamento seguro SumUp';
+    }
     renderCats();
     bind();
     $('#grid').innerHTML = Array.from({ length: 4 }, () => '<div class="card animate-pulse"><div class="aspect-square bg-slate-200"></div><div class="p-3 space-y-2"><div class="h-3 bg-slate-200 rounded w-1/2"></div><div class="h-4 bg-slate-200 rounded"></div><div class="h-9 bg-slate-200 rounded"></div></div></div>').join('');

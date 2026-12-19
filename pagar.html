@@ -32,6 +32,17 @@
     .btn-wa { background: #0F3B23; border: 1px solid #166534; color: #BBF7D0; }
     .btn-gold { background: linear-gradient(135deg, #E8C766, var(--gold)); color: #0B0E16; }
     .secure { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--mut); font-size: 12px; }
+    .opts { display: grid; gap: 10px; margin-top: 14px; }
+    .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: #0B0F19; color: var(--txt); font: inherit; text-align: left; cursor: pointer; }
+    .opt:hover { border-color: #3A4256; }
+    .opt.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+    .opt small { display: block; color: var(--mut); font-size: 12px; margin-top: 2px; }
+    .opt b { font-family: 'Space Grotesk', sans-serif; font-size: 18px; white-space: nowrap; }
+    .opt s { color: var(--mut); font-size: 12px; display: block; text-align: right; }
+    .tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: #052E16; color: #86EFAC; font-size: 11px; font-weight: 700; }
+    .ptab { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+    .ptab td { padding: 6px 4px; border-top: 1px solid var(--line); }
+    .ptab td:last-child { text-align: right; color: var(--mut); }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -45,8 +56,12 @@
       <h1>Pagamento online</h1>
       <p class="muted" id="orderLine">Carregando pedido…</p>
       <div class="total"><span class="muted">Total</span><b id="orderTotal">—</b></div>
-      <p class="muted" style="margin:10px 0 0">Pague com Pix ou cartão de crédito. No cartão, escolha à vista ou até 12x no campo "Parcelas"; no parcelado há acréscimo da operadora.</p>
-      <div id="sumup-card"></div>
+      <div id="opts" class="opts hidden">
+        <button type="button" class="opt" data-m="pix"><span>⚡ Pix <span class="tag" id="pixTag">5% OFF</span><small>Aprovação na hora, código copia e cola ou QR</small></span><span><s id="pixOld"></s><b id="pixVal">—</b></span></button>
+        <button type="button" class="opt" data-m="card"><span>💳 Cartão de crédito<small>À vista ou até 12x (no parcelado há acréscimo da operadora)</small></span><b id="cardVal">—</b></button>
+      </div>
+      <div id="cardInfo" class="hidden"><table class="ptab" id="cardTable"></table><p class="muted" style="margin:6px 0 0;font-size:12px">Escolha as parcelas no campo "Parcelas" abaixo. Valores do parcelado aproximados; o valor exato aparece antes de confirmar.</p></div>
+      <div id="sumup-card" class="hidden"></div>
       <div id="msg" class="msg hidden"></div>
       <a id="waHelp" class="btn btn-wa hidden" target="_blank" rel="noopener">💬 Falar com a loja no WhatsApp</a>
       <a id="backDone" class="btn btn-gold hidden" href="./">Voltar à loja</a>
@@ -54,7 +69,7 @@
     </section>
   </main>
 
-  <script src="db.js?v=14"></script>
+  <script src="db.js?v=15"></script>
   <script>
   (function () {
     'use strict';
@@ -62,6 +77,16 @@
     const q = new URLSearchParams(location.search);
     const cid = (q.get('c') || '').replace(/[^\w-]/g, '');
     const orderId = (q.get('pedido') || '').replace(/[^\w-]/g, '');
+    const want = q.get('m');
+    const fees = CONFIG.CARD_FEES || {};
+    const free = Number(CONFIG.CARD_FREE) || 1;
+    const cardTotal = (v, n) => n <= free ? v : Math.round(v * (1 + (Number(fees[n]) || 0) / 100) * 100) / 100;
+    function cardTable(v) {
+      const max = Math.max(1, Math.min(Number(CONFIG.CARD_MAX) || 12, Math.floor(v / (Number(CONFIG.CARD_MIN_PARCEL) || 1))));
+      let h = '';
+      for (let n = 1; n <= max; n++) h += `<tr><td>${n}x de <b>${U.money(cardTotal(v, n) / n)}</b></td><td>${n === 1 ? 'à vista' : n <= free ? 'sem juros' : 'total ' + U.money(cardTotal(v, n))}</td></tr>`;
+      $('#cardTable').innerHTML = h;
+    }
     const $ = s => document.querySelector(s);
     const wa = text => `https://wa.me/${CONFIG.WHATSAPP}?text=${encodeURIComponent(text)}`;
     function msg(kind, text) { const m = $('#msg'); m.className = 'msg ' + kind; m.textContent = text; }
@@ -78,62 +103,114 @@
       return false;
     }
 
+    let widget = null, busy = false;
+    function done() {
+      msg('ok', `Pagamento aprovado! Pedido #${orderId} confirmado. Já estamos separando e falamos com você pelo WhatsApp.`);
+      $('#sumup-card').classList.add('hidden'); $('#opts').classList.add('hidden');
+      $('#backDone').href = `./?pedido=${encodeURIComponent(orderId)}`;
+      $('#backDone').classList.remove('hidden');
+    }
+    function loadSdk() {
+      if (window.SumUpCard) return Promise.resolve();
+      return new Promise((ok, fail) => {
+        const s = document.createElement('script');
+        s.src = 'https://gateway.sumup.com/gateway/ecom/card/v2/sdk.js';
+        s.onload = ok; s.onerror = fail;
+        document.head.appendChild(s);
+      });
+    }
+    // Monta o widget da SumUp mostrando só a forma escolhida (pix ou cartão).
+    function mount(checkoutId, amount, method) {
+      try { widget && widget.unmount && widget.unmount(); } catch (e) { /* ignora */ }
+      const box = $('#sumup-card'); box.innerHTML = ''; box.classList.remove('hidden');
+      widget = SumUpCard.mount({
+        id: 'sumup-card',
+        checkoutId,
+        locale: 'pt-BR',
+        currency: 'BRL',
+        amount: amount ? Number(amount).toFixed(2) : undefined,
+        showInstallments: method !== 'pix',
+        maxInstallments: Math.min(12, Number(CONFIG.CARD_MAX) || 12),
+        onPaymentMethodsLoad: list => {
+          if (!method || !Array.isArray(list)) return list;
+          const f = list.filter(x => method === 'pix' ? /pix/i.test(x) : !/pix/i.test(x));
+          return f.length ? f : list;
+        },
+        onResponse: async (type) => {
+          if (type === 'sent') msg('info', 'Processando pagamento…');
+          else if (type === 'invalid') $('#msg').classList.add('hidden');
+          else if (type === 'success') {
+            msg('info', 'Confirmando pagamento…');
+            if (await verify(method === 'pix' ? 15 : 6)) done();
+            else {
+              msg('err', method === 'pix' ? 'Ainda não recebemos a confirmação do Pix. Se já pagou, aguarde um instante e recarregue a página.' : 'O pagamento não foi aprovado. Confira os dados do cartão ou tente outro cartão.');
+              help(`Olá! Tentei pagar o pedido #${orderId} pelo site e não foi confirmado.`);
+            }
+          } else if (type === 'error' || type === 'fail') {
+            msg('err', type === 'fail' ? 'O tempo do pagamento expirou. Escolha a forma de pagamento de novo.' : 'Não foi possível concluir o pagamento. Tente novamente.');
+            help(`Olá! Tive um problema ao pagar o pedido #${orderId} pelo site.`);
+          }
+        }
+      });
+    }
+    async function choose(method) {
+      if (busy) return;
+      busy = true;
+      document.querySelectorAll('.opt').forEach(b => b.classList.toggle('on', b.dataset.m === method));
+      msg('info', 'Preparando pagamento…');
+      try {
+        const [d] = await Promise.all([DB.pay('create', { orderId, method }), loadSdk()]);
+        if (d.paid) return done();
+        if (!d.checkoutId) throw new Error('checkout');
+        $('#msg').classList.add('hidden');
+        $('#orderTotal').textContent = U.money(d.amount);
+        if (method === 'card') cardTable(d.amount);
+        $('#cardInfo').classList.toggle('hidden', method !== 'card');
+        mount(d.checkoutId, d.amount, method);
+      } catch (e) {
+        msg('err', 'Não foi possível abrir o pagamento agora. Tente de novo ou fale com a loja.');
+        help(`Olá! Não consegui pagar o pedido #${orderId} pelo site.`);
+      } finally { busy = false; }
+    }
+
     async function start() {
-      if (!cid || !/^AP-\d{4,6}$/.test(orderId)) {
+      if (!/^AP-\d{4,6}$/.test(orderId)) {
         $('#orderLine').textContent = 'Link de pagamento inválido.';
-        $('#sumup-card').classList.add('hidden');
         help('Olá! Preciso de ajuda para pagar meu pedido.');
         return;
       }
       $('#orderLine').textContent = `Pedido #${orderId}`;
-      let total = 0;
+      // Link antigo (?c=checkout): abre direto o widget daquele checkout.
+      if (cid) {
+        try {
+          const d = await DB.pay('confirm', { orderId });
+          if (d.paid) return done();
+          const t = Number(d.order && d.order.total) || 0;
+          if (t) $('#orderTotal').textContent = U.money(t);
+          await loadSdk(); mount(cid, t, '');
+        } catch (e) { msg('err', 'Não foi possível carregar o pagamento. Recarregue a página.'); help(`Olá! Não consegui pagar o pedido #${orderId} pelo site.`); }
+        return;
+      }
       try {
-        const d = await DB.pay('confirm', { orderId });
-        if (d.paid) {
-          $('#sumup-card').classList.add('hidden');
-          msg('ok', 'Este pedido já está pago. Obrigado!');
-          $('#backDone').classList.remove('hidden');
-          return;
-        }
-        total = Number(d.order && d.order.total) || 0;
-        if (total) $('#orderTotal').textContent = U.money(total);
-      } catch (e) { /* segue: o widget mostra o valor do checkout */ }
-
-      const s = document.createElement('script');
-      s.src = 'https://gateway.sumup.com/gateway/ecom/card/v2/sdk.js';
-      s.onerror = () => { msg('err', 'Não foi possível carregar o pagamento. Verifique a internet e recarregue a página.'); help(`Olá! Não consegui pagar o pedido #${orderId} pelo site.`); };
-      s.onload = () => {
-        SumUpCard.mount({
-          id: 'sumup-card',
-          checkoutId: cid,
-          locale: 'pt-BR',
-          currency: 'BRL',
-          amount: total ? total.toFixed(2) : undefined,
-          showInstallments: true,
-          maxInstallments: Math.min(12, Number(CONFIG.CARD_MAX) || 12),
-          onResponse: async (type, body) => {
-            if (type === 'sent') msg('info', 'Processando pagamento…');
-            else if (type === 'invalid') $('#msg').classList.add('hidden');
-            else if (type === 'success') {
-              msg('info', 'Confirmando pagamento…');
-              const ok = await verify(6);
-              if (ok) {
-                msg('ok', `Pagamento aprovado! Pedido #${orderId} confirmado. Já estamos separando e falamos com você pelo WhatsApp.`);
-                $('#sumup-card').classList.add('hidden');
-                $('#backDone').href = `./?pedido=${encodeURIComponent(orderId)}`;
-                $('#backDone').classList.remove('hidden');
-              } else {
-                msg('err', 'O pagamento não foi aprovado. Confira os dados do cartão ou tente outro cartão.');
-                help(`Olá! Tentei pagar o pedido #${orderId} pelo site e não foi aprovado.`);
-              }
-            } else if (type === 'error' || type === 'fail') {
-              msg('err', type === 'fail' ? 'O tempo do pagamento expirou. Volte à loja e gere o pagamento de novo.' : 'Não foi possível concluir o pagamento. Tente novamente.');
-              help(`Olá! Tive um problema ao pagar o pedido #${orderId} pelo site.`);
-            }
-          }
+        const d = await DB.pay('create', { orderId });
+        if (d.paid) return done();
+        $('#orderTotal').textContent = U.money(d.card);
+        $('#cardVal').textContent = U.money(d.card);
+        $('#pixVal').textContent = U.money(d.pix);
+        if (d.pix < d.card) { $('#pixOld').textContent = U.money(d.card); $('#pixTag').textContent = `${d.pct}% OFF`; }
+        else $('#pixTag').classList.add('hidden');
+        const methods = d.methods || ['pix', 'card'];
+        document.querySelectorAll('.opt').forEach(b => {
+          b.classList.toggle('hidden', !methods.includes(b.dataset.m));
+          b.addEventListener('click', () => choose(b.dataset.m));
         });
-      };
-      document.head.appendChild(s);
+        $('#opts').classList.remove('hidden');
+        const auto = methods.includes(want) ? want : methods.length === 1 ? methods[0] : '';
+        if (auto) choose(auto); else loadSdk().catch(() => {});
+      } catch (e) {
+        msg('err', e.message === 'cancelled' ? 'Este pedido foi cancelado.' : 'Não foi possível carregar o pedido. Recarregue a página.');
+        help(`Olá! Não consegui pagar o pedido #${orderId} pelo site.`);
+      }
     }
     start();
   })();

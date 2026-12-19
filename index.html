@@ -317,11 +317,10 @@
 
           <div id="st3" class="hidden p-4 space-y-3">
             <h3 class="font-bold">Forma de pagamento</h3>
-            <label id="payOnlineOpt" class="pay-card hidden"><input type="radio" name="payment" value="Online"><span><b>💳 Pagar agora no site</b><small>Pix ou cartão em até 12x · pagamento seguro SumUp, confirmação automática</small></span></label>
-            <label class="pay-card"><input type="radio" name="payment" value="Pix" checked><span><b>Pix</b><small>Aprovação na hora · chave enviada no WhatsApp</small></span><em id="payPixVal"></em></label>
-            <label class="pay-card"><input type="radio" name="payment" value="Cartão"><span><b>Cartão de crédito</b><small>Link de pagamento ou maquininha na entrega</small>
+            <label class="pay-card"><input type="radio" name="payment" value="Pix" checked><span><b id="payPixTitle">Pix</b><small id="payPixSub">Aprovação na hora · chave enviada no WhatsApp</small></span><em id="payPixVal"></em></label>
+            <label class="pay-card"><input type="radio" name="payment" value="Cartão"><span><b id="payCardTitle">Cartão de crédito</b><small id="payCardSub">Link de pagamento enviado no WhatsApp</small>
               <span id="parcelsWrap" class="hidden mt-2 block"><select id="fParcels" name="parcels" class="field !h-10 !text-sm" aria-label="Parcelas"></select></span></span></label>
-            <label id="cashOpt" class="pay-card"><input type="radio" name="payment" value="Dinheiro"><span><b>Dinheiro</b><small>Na entrega da Região 018 ou na retirada</small></span></label>
+            <label id="cashOpt" class="pay-card"><input type="radio" name="payment" value="Entrega"><span><b>🤝 Pagar na entrega</b><small>Maquininha (débito/crédito) ou dinheiro · só Região 018 ou retirada</small></span></label>
             <div id="ckReview" class="ck-review"></div>
           </div>
         </form>
@@ -369,7 +368,7 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=14"></script>
-  <script src="store.js?v=18"></script>
+  <script src="db.js?v=15"></script>
+  <script src="store.js?v=19"></script>
 </body>
 </html>

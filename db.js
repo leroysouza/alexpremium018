@@ -36,6 +36,9 @@
     CARD_MAX: 12,
     CARD_FREE: 1,
     CARD_MIN_PARCEL: 10,
+    // Taxa (%) por nº de parcelas que o cliente paga a mais (repasse SumUp a partir de 2x).
+    // 1x a 5x: tabela oficial SumUp. 6x a 12x: ESTIMATIVA (+1 ponto por parcela) — conferir no app SumUp e ajustar.
+    CARD_FEES: { 2: 13.99, 3: 14.99, 4: 15.99, 5: 16.99, 6: 17.99, 7: 18.99, 8: 19.99, 9: 20.99, 10: 21.99, 11: 22.99, 12: 23.99 },
     // CONFIGURAR: endereço de saída das rotas de entrega (também editável na tela "Nova rota")
     STORE_ADDRESS: 'Rua Victório Mazzini, 600 - Araçatuba/SP, 16012-710',
     // CONFIGURAR: frete. Preço null = combinado no WhatsApp. Prazos em dias úteis [mín, máx] (estimativa)
