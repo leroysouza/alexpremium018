@@ -12,7 +12,7 @@
     products: [], orders: [], events: [], coupons: [],
     tab: 'dashboard',
     view: localStorage.getItem('ap018_order_view') || 'kanban',
-    oq: '', ostatus: '', pq: '', pcat: '',
+    oq: '', ostatus: '', pq: '', pcat: '', cq: '', cseg: '',
     charts: {}
   };
   const stClass = s => 'st st-' + String(s).split(' ')[0];
@@ -64,7 +64,49 @@
     $('#backendName').textContent = DB.backend;
     await DB.init();
     await refresh();
-    setInterval(() => { if (document.visibilityState === 'visible') refresh(true); }, 60000);
+    setInterval(() => refresh(true), 30000);
+  }
+
+  /* ---------- Alerta de pedido novo ---------- */
+  let knownOrders = null;
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach((t, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = i ? 1046 : 784;
+        g.gain.setValueAtTime(0.2, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.25);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.26);
+      });
+    } catch (e) { /* áudio indisponível */ }
+  }
+  function alertNewOrders(orders) {
+    const ids = new Set(orders.map(o => o.id));
+    let alerted = false;
+    if (knownOrders) {
+      const fresh = orders.filter(o => !knownOrders.has(o.id) && o.status === 'Novo');
+      if (fresh.length) {
+        const o = fresh[0];
+        const text = fresh.length > 1 ? `${fresh.length} pedidos novos` : `Pedido #${o.id} · ${o.customer?.name || ''} · ${U.money(tot(o))}`;
+        toast('🔔 ' + text);
+        beep();
+        alerted = true;
+        if ('Notification' in window && Notification.permission === 'granted') {
+          try { new Notification('Alex Premium 018 · novo pedido', { body: text, tag: 'ap018-order' }); } catch (e) { /* sem suporte */ }
+        }
+      }
+    }
+    knownOrders = ids;
+    return alerted;
+  }
+  function updateBell() {
+    const b = $('#bellBtn');
+    if (!b) return;
+    const on = 'Notification' in window && Notification.permission === 'granted';
+    b.textContent = on ? '🔔' : '🔕';
+    b.title = on ? 'Avisos de pedido novo ativados' : 'Ativar avisos de pedido novo';
   }
 
   async function refresh(silent) {
@@ -72,22 +114,24 @@
       const [products, orders, events, coupons] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => [])]);
       S.products = products; S.orders = orders; S.events = events; S.coupons = coupons;
       const n = orders.filter(o => o.status === 'Novo').length;
+      const alerted = alertNewOrders(orders);
+      document.title = (n ? `(${n}) ` : '') + 'Painel | Alex Premium 018';
       $('#newBadge').textContent = n;
       $('#newBadge').classList.toggle('hidden', !n);
       renderTab();
-      if (!silent) toast('Dados atualizados');
+      if (!silent && !alerted) toast('Dados atualizados');
     } catch (e) { handleError(e, 'Erro ao carregar dados.'); }
   }
 
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'products', 'coupons', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
@@ -512,6 +556,68 @@
     });
   }
 
+  /* ================== CLIENTES ================== */
+  const DAY = 86400000;
+  function customers() {
+    const map = new Map();
+    S.orders.forEach(o => {
+      const key = U.digits(o.customer?.phone) || String(o.customer?.name || '').toLowerCase();
+      if (!key) return;
+      const c = map.get(key) || { key, name: o.customer?.name || '', phone: o.customer?.phone || '', orders: 0, spent: 0, last: new Date(0), first: new Date(8.64e15), delivery: '', address: '', products: [] };
+      const d = new Date(o.createdAt);
+      if (isValid(o)) { c.orders++; c.spent += isPaid(o) ? tot(o) : 0; }
+      if (d > c.last) { c.last = d; c.name = o.customer?.name || c.name; c.delivery = o.delivery; c.address = o.address || c.address; }
+      if (d < c.first) c.first = d;
+      o.items.forEach(i => { if (!c.products.includes(i.name)) c.products.push(i.name); });
+      map.set(key, c);
+    });
+    const now = Date.now();
+    return [...map.values()].map(c => {
+      const days = Math.floor((now - c.last) / DAY);
+      c.days = days;
+      c.seg = c.spent >= 500 ? 'VIP' : days > 60 ? 'Inativo' : c.orders >= 2 ? 'Recorrente' : c.orders === 1 ? 'Novo' : 'Sem compra';
+      c.spent = Math.round(c.spent * 100) / 100;
+      return c;
+    }).sort((a, b) => b.last - a.last);
+  }
+  const SEG_CLASS = { VIP: 'st-Enviado', Recorrente: 'st-Pago', Novo: 'st-Novo', Inativo: 'st-Aguardando', 'Sem compra': 'st-Cancelado' };
+  function reactivation(c) {
+    const first = String(c.name).trim().split(' ')[0] || 'tudo bem';
+    const last = c.products[c.products.length - 1];
+    const T = {
+      VIP: `Oi, ${first}! 💛 Você é cliente VIP da *${CONFIG.STORE_NAME}*. Chegaram novidades e separei uma condição especial pra você. Quer ver?`,
+      Inativo: `Oi, ${first}! Saudades por aqui 😊 Faz um tempinho desde sua última compra${last ? ` (${last})` : ''}. Temos novidades e ofertas na loja: posso te mandar?`,
+      Recorrente: `Oi, ${first}! Obrigado por comprar sempre com a *${CONFIG.STORE_NAME}* 🙌 Chegaram produtos novos que combinam com o que você já levou. Quer dar uma olhada?`,
+      Novo: `Oi, ${first}! Tudo certo com seu${last ? ` ${last}` : ' pedido'}? 😊 Se puder, conta pra gente o que achou. Sua opinião ajuda muito!`,
+      'Sem compra': `Oi, ${first}! Vi que seu pedido não foi concluído. Posso te ajudar a finalizar? 😉`
+    };
+    return T[c.seg];
+  }
+  function renderCustomers() {
+    const all = customers();
+    const q = S.cq.toLowerCase();
+    const list = all.filter(c => (!S.cseg || c.seg === S.cseg) && (!q || `${c.name} ${c.phone}`.toLowerCase().includes(q)));
+    const count = seg => all.filter(c => c.seg === seg).length;
+    $('#customerKpis').innerHTML = [
+      ['Clientes', all.length, '👥'],
+      ['Recorrentes', count('Recorrente') + count('VIP'), '🔁'],
+      ['Inativos +60 dias', count('Inativo'), '💤'],
+      ['Gasto médio', U.money(all.length ? all.reduce((s, c) => s + c.spent, 0) / all.length : 0), '💳']
+    ].map(([l, v, i]) => `<div class="kpi"><div class="flex justify-between"><p class="text-xs font-semibold text-slate-500">${l}</p><span>${i}</span></div><p class="text-2xl font-extrabold mt-1">${v}</p></div>`).join('');
+    $('#customersList').innerHTML = list.length ? list.map(c => `<div class="kpi !p-3 flex flex-wrap md:flex-nowrap items-center gap-3">
+      <div class="flex-1 min-w-[180px]">
+        <p class="font-semibold">${U.esc(c.name)} <span class="st ${SEG_CLASS[c.seg]}">${c.seg}</span></p>
+        <p class="text-xs text-slate-500">${U.esc(c.phone)} · ${c.delivery ? U.esc(c.delivery) : ''}${c.address ? ' · ' + U.esc(c.address) : ''}</p>
+        <p class="text-xs text-slate-500 clamp-2">${c.products.map(U.esc).join(', ')}</p>
+      </div>
+      <div class="text-sm w-40">
+        <p><b>${c.orders}</b> pedido(s) · <b>${U.money(c.spent)}</b></p>
+        <p class="text-xs text-slate-500">última compra há ${c.days} dia(s)</p>
+      </div>
+      ${U.waPhone(c.phone).length >= 12 ? `<a class="btn-wa h-9 px-3 text-xs whitespace-nowrap" target="_blank" rel="noopener" href="https://wa.me/${U.waPhone(c.phone)}?text=${encodeURIComponent(reactivation(c))}">💬 ${c.seg === 'Novo' ? 'Pedir avaliação' : c.seg === 'Sem compra' ? 'Recuperar' : 'Oferecer novidade'}</a>` : ''}
+    </div>`).join('') : '<div class="kpi text-center py-10 text-slate-500">Os clientes aparecem aqui conforme os pedidos chegam.</div>';
+  }
+
   /* ================== CUPONS ================== */
   function renderCoupons() {
     const used = code => S.orders.filter(o => o.coupon === code && isValid(o));
@@ -618,6 +724,20 @@
     $('#loginForm').addEventListener('submit', onLogin);
     $('#logoutBtn').addEventListener('click', () => { DB.logout(); location.reload(); });
     $('#refreshBtn').addEventListener('click', () => refresh());
+    $('#bellBtn').addEventListener('click', async () => {
+      if (!('Notification' in window)) return toast('Este navegador não suporta notificações.');
+      const r = await Notification.requestPermission();
+      updateBell();
+      beep();
+      toast(r === 'granted' ? 'Avisos ativados: deixe o painel aberto em uma aba.' : 'Notificações bloqueadas no navegador.');
+    });
+    updateBell();
+    $('#customerSearch').addEventListener('input', e => { S.cq = e.target.value.trim(); renderCustomers(); });
+    $('#customerSeg').addEventListener('change', e => { S.cseg = e.target.value; renderCustomers(); });
+    $('#customersCsv').addEventListener('click', () => {
+      const rows = customers().map(c => ({ ...c, segment: c.seg, lastAt: c.last.toISOString().slice(0, 10), products: c.products.join(' | ') }));
+      U.download(`ap018-clientes-${stamp()}.csv`, U.toCSV(rows, ['name', 'phone', 'segment', 'orders', 'spent', 'lastAt', 'delivery', 'address', 'products']), 'text/csv');
+    });
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
 
     $('#orderStatusFilter').innerHTML += ST.map(s => `<option>${s}</option>`).join('');
