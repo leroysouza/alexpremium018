@@ -67,6 +67,7 @@
         <button class="tab-btn" data-tab="orders">🧾 Pedidos <span id="newBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
         <button class="tab-btn" data-tab="customers">👥 Clientes</button>
         <button class="tab-btn" data-tab="opps">🎯 Oportunidades <span id="oppBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
+        <button class="tab-btn" data-tab="fiado">📒 Fiado <span id="fiadoBadge" class="hidden ml-1 px-1.5 rounded-full bg-red-500 text-white text-xs"></span></button>
         <button class="tab-btn" data-tab="products">📦 Produtos</button>
         <button class="tab-btn" data-tab="coupons">🏷️ Cupons</button>
         <button class="tab-btn" data-tab="reviews">⭐ Avaliações <span id="revBadge" class="hidden ml-1 px-1.5 rounded-full bg-gold text-ink text-xs"></span></button>
@@ -195,6 +196,7 @@
 
       <!-- Marketplaces -->
       <section id="tab-opps" class="hidden space-y-4"></section>
+      <section id="tab-fiado" class="hidden space-y-4"></section>
       <section id="tab-routes" class="hidden space-y-4"></section>
       <section id="tab-couriers" class="hidden space-y-4"></section>
       <section id="tab-market" class="hidden space-y-4"></section>
@@ -334,12 +336,19 @@
     <div id="orderModalBody" class="sheet p-5 md:!w-[600px]"></div>
   </div>
 
+  <!-- Modal fiado -->
+  <div id="fiadoModal" class="fixed inset-0 z-50 hidden" role="dialog" aria-modal="true" aria-label="Fiado">
+    <div class="absolute inset-0 bg-ink/60" data-close></div>
+    <div id="fiadoModalBody" class="sheet p-5 md:!w-[640px]"></div>
+  </div>
+
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script src="db.js?v=17"></script>
-  <script src="admin.js?v=12"></script>
+  <script src="db.js?v=18"></script>
+  <script src="admin.js?v=13"></script>
   <script src="marketplace.js?v=4"></script>
   <script src="rotas.js?v=1"></script>
   <script src="oportunidades.js?v=1"></script>
+  <script src="fiado.js?v=1"></script>
 </body>
 </html>

@@ -111,8 +111,9 @@
 
   async function refresh(silent) {
     try {
-      const [products, orders, events, coupons, reviews, couriers, routes] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => []), DB.getCouriers().catch(() => []), DB.getRoutes().catch(() => [])]);
+      const [products, orders, events, coupons, reviews, couriers, routes, fiado] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => []), DB.getCouriers().catch(() => []), DB.getRoutes().catch(() => []), DB.getFiado().catch(e => { S.fiadoErr = String(e && e.message || e); return null; })]);
       S.products = products; S.orders = orders; S.events = events; S.coupons = coupons; S.reviews = reviews; S.couriers = couriers; S.routes = routes;
+      if (fiado) { S.fiado = fiado; S.fiadoErr = ''; } else if (!S.fiado) S.fiado = [];
       const pend = reviews.filter(r => !r.approved).length;
       $('#revBadge').textContent = pend;
       $('#revBadge').classList.toggle('hidden', !pend);
@@ -124,6 +125,9 @@
       const opp = window.APOpps ? window.APOpps.count() : 0;
       $('#oppBadge').textContent = opp;
       $('#oppBadge').classList.toggle('hidden', !opp);
+      const fd = window.APFiado ? window.APFiado.count() : 0;
+      $('#fiadoBadge').textContent = fd;
+      $('#fiadoBadge').classList.toggle('hidden', !fd);
       renderTab();
       if (!silent && !alerted) toast('Dados atualizados');
     } catch (e) { handleError(e, 'Erro ao carregar dados.'); }
@@ -132,12 +136,12 @@
   function setTab(tab) {
     S.tab = tab;
     $$('#tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'opps', 'routes', 'couriers', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
+    ['dashboard', 'orders', 'customers', 'products', 'coupons', 'reviews', 'opps', 'fiado', 'routes', 'couriers', 'market', 'backup'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== tab));
     renderTab();
   }
 
   function renderTab() {
-    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render(), opps: () => window.APOpps && window.APOpps.render(), routes: () => window.APRoutes && window.APRoutes.render(), couriers: () => window.APRoutes && window.APRoutes.renderCouriers() })[S.tab]();
+    ({ dashboard: renderDashboard, orders: renderOrders, products: renderProducts, backup: renderBackup, coupons: renderCoupons, reviews: renderReviews, customers: renderCustomers, market: () => window.APMarket && window.APMarket.render(), opps: () => window.APOpps && window.APOpps.render(), fiado: () => window.APFiado && window.APFiado.render(), routes: () => window.APRoutes && window.APRoutes.render(), couriers: () => window.APRoutes && window.APRoutes.renderCouriers() })[S.tab]();
   }
 
   /* ================== DASHBOARD ================== */
