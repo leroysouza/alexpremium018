@@ -119,10 +119,11 @@
     reviews: 'ap018_reviews',
     couriers: 'ap018_couriers',
     routes: 'ap018_routes',
+    fiado: 'ap018_fiado',
     seeded: 'ap018_seeded_v1',
     session: 'ap018_admin_session'
   };
-  const TABLES = ['products', 'orders', 'events', 'coupons', 'reviews', 'couriers', 'routes'];
+  const TABLES = ['products', 'orders', 'events', 'coupons', 'reviews', 'couriers', 'routes', 'fiado'];
   const MAX_EVENTS = 5000;
 
   /* ================== PRODUTOS DEMO ================== */
@@ -502,6 +503,10 @@
     },
     saveRoute(r) { r.updatedAt = nowISO(); return A.upsert('routes', r); },
     deleteRoute(id) { return A.remove('routes', id); },
+    // Fiado (painel): um registro por cliente com compras e pagamentos. SQL em supabase/ap018_fiado.sql
+    getFiado() { return A.list('fiado'); },
+    saveFiado(c) { c.updatedAt = nowISO(); return A.upsert('fiado', c); },
+    deleteFiado(id) { return A.remove('fiado', id); },
     // App do entregador (sem login de admin: celular + PIN verificados no banco)
     async courierRoutes(phone, pin) {
       const r = await A.rpc('courier_routes', { phone, pin });
