@@ -242,12 +242,13 @@
     }
   };
 
+  // Sessão do admin: sessionStorage (painel) ou localStorage quando "manter conectado" (app do fiado no celular)
+  function sessionRaw() {
+    try { return JSON.parse(sessionStorage.getItem(KEYS.session) || localStorage.getItem(KEYS.session) || 'null'); } catch (e) { return null; }
+  }
   function sessionGet() {
-    try {
-      const s = JSON.parse(sessionStorage.getItem(KEYS.session));
-      if (s && (!s.exp || s.exp > Date.now())) return s;
-    } catch (e) { /* sessão inválida */ }
-    return null;
+    const s = sessionRaw();
+    return s && (!s.exp || s.exp > Date.now()) ? s : null;
   }
 
   async function applyStock(adapter, items, sign) {
@@ -403,7 +404,17 @@
           headers: { apikey: CONFIG.SUPABASE_KEY, 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: CONFIG.ADMIN_EMAIL, password: pw })
         });
-        return r && r.access_token ? { token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 } : null;
+        return r && r.access_token ? { token: r.access_token, refresh: r.refresh_token, exp: Date.now() + (r.expires_in || 3600) * 1000 } : null;
+      } catch (e) { return null; }
+    },
+    async refresh(s) {
+      try {
+        const r = await this._f('/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: CONFIG.SUPABASE_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: s.refresh })
+        });
+        return r && r.access_token ? { token: r.access_token, refresh: r.refresh_token, exp: Date.now() + (r.expires_in || 3600) * 1000 } : null;
       } catch (e) { return null; }
     }
   };
@@ -561,12 +572,24 @@
       localStorage.removeItem(KEYS.seeded);
       await DB.init();
     },
-    async login(pw) {
+    async login(pw, remember) {
       const s = await A.login(pw);
-      if (s) sessionStorage.setItem(KEYS.session, JSON.stringify(s));
+      if (s) (remember ? localStorage : sessionStorage).setItem(KEYS.session, JSON.stringify(s));
       return !!s;
     },
-    logout() { sessionStorage.removeItem(KEYS.session); },
+    // Renova o login salvo (app do celular) antes de expirar; devolve true se há sessão válida
+    async ensureSession() {
+      const s = sessionRaw();
+      if (!s) return false;
+      if (s.refresh && A.refresh && (!s.exp || s.exp - 120000 < Date.now())) {
+        const n = await A.refresh(s);
+        if (!n) { DB.logout(); return false; }
+        (localStorage.getItem(KEYS.session) ? localStorage : sessionStorage).setItem(KEYS.session, JSON.stringify(n));
+        return true;
+      }
+      return !!sessionGet();
+    },
+    logout() { sessionStorage.removeItem(KEYS.session); localStorage.removeItem(KEYS.session); },
     isAuthed() { return !!sessionGet(); }
   };
 

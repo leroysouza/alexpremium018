@@ -9,7 +9,6 @@
   const A = () => window.APAdmin;
   const S = () => window.APAdmin.state;
   const $ = (s, r = document) => r.querySelector(s);
-  const CFG_KEY = 'ap018_fiado_cfg';
   const METHODS = ['Dinheiro', 'Pix', 'Cartão', 'Maquininha', 'Outro'];
   const SQL = `create table if not exists ap018_fiado (id text primary key, data jsonb not null, updated_at timestamptz default now());
 alter table ap018_fiado enable row level security;
@@ -22,74 +21,15 @@ revoke all on ap018_fiado from anon;`;
   const V = { q: '', filter: 'open', open: null, form: null };
 
   /* ---------- utilidades ---------- */
-  const cfg = () => {
-    let c = {};
-    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { /* vazio */ }
-    const pix = c.pix ?? (/exemplo/.test(CONFIG.PIX_KEY || '') ? '' : CONFIG.PIX_KEY || '');
-    return { pix, days: Number(c.days) || 30, before: c.before === undefined ? 1 : Number(c.before) || 0, repeat: Number(c.repeat) || 3 };
+  const C = window.APFiadoCore;
+  const { cfg, iso, today, addDays, diffDays, fmtDate, r2, tail, first, fmtPhone, wa, calc, chargeMsg, statementMsg, thanksMsg, parseMoney } = C;
+  const saveCfg = async c => {
+    const row = C.cfgRow(c);
+    try { await DB.saveFiado(row); C.setCfgRow(row); localStorage.removeItem('ap018_fiado_cfg'); return true; } catch (e) { A().handleError(e, 'Não foi possível salvar a configuração.'); return false; }
   };
-  const saveCfg = c => localStorage.setItem(CFG_KEY, JSON.stringify(c));
-  const iso = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
-  const today = () => iso(new Date());
-  const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
-  const diffDays = (a, b) => Math.round((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 864e5);
-  const fmtDate = s => s ? new Date(s + 'T12:00:00').toLocaleDateString('pt-BR') : '';
-  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
-  const tail = p => U.digits(p).slice(-11);
-  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
-  const fmtPhone = p => { const d = tail(p); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : (d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : p || ''); };
-  // api.whatsapp.com direto: o atalho wa.me estraga emojis (vira �) no redirecionamento do WhatsApp Web
-  const wa = (phone, text) => `https://api.whatsapp.com/send/?phone=${U.waPhone(phone)}&text=${encodeURIComponent(text)}`;
-  const list = () => S().fiado || [];
+  const list = () => C.split(S().fiado);
   const byId = id => list().find(c => c.id === id);
-
-  /* ---------- cálculo: pagamentos abatem as compras mais antigas primeiro ---------- */
-  function calc(c) {
-    const ents = (c.entries || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
-    const buys = ents.filter(e => e.type === 'buy').map(e => ({ ...e, left: r2(e.amount) }));
-    const paid = ents.filter(e => e.type === 'pay').reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    const bought = buys.reduce((s, e) => s + e.left, 0);
-    let rest = paid;
-    buys.forEach(b => { const use = Math.min(rest, b.left); b.left = r2(b.left - use); rest = r2(rest - use); });
-    const open = buys.filter(b => b.left > 0.004);
-    const t = today();
-    const overdue = open.filter(b => b.due && b.due < t);
-    const overdueVal = r2(overdue.reduce((s, b) => s + b.left, 0));
-    const balance = r2(bought - paid);
-    const nextDue = open.filter(b => b.due && b.due >= t).map(b => b.due).sort()[0] || '';
-    const oldest = overdue.map(b => b.due).sort()[0] || '';
-    const limit = Number(c.limit) || 0;
-    let status = 'paid';
-    if (balance > 0.004) status = overdue.length ? 'late' : (nextDue && diffDays(nextDue, t) <= 3 ? 'soon' : 'ok');
-    else if (balance < -0.004) status = 'credit';
-    return { ents, open, overdue, overdueVal, balance, bought: r2(bought), paid: r2(paid), nextDue, oldest, lateDays: oldest ? diffDays(t, oldest) : 0, limit, over: limit > 0 && balance > limit, status };
-  }
-
-  /* ---------- fila de cobranças do dia ----------
-   * Entra na fila: saldo em aberto e WhatsApp válido, e
-   *  - vencido: nunca cobrado ou última cobrança há "repeat" dias ou mais;
-   *  - em dia: vencimento chega em até "before" dias (0 = só no dia) e ainda não foi cobrado nessa janela.
-   * Quem já foi cobrado hoje ou foi pulado hoje sai da fila. */
-  function queue() {
-    const t = today(), { before, repeat } = cfg();
-    const out = [], done = [];
-    list().forEach(c => {
-      const k = calc(c);
-      if (k.balance <= 0.004 || U.waPhone(c.phone).length < 12) return;
-      const last = c.lastCharge ? iso(c.lastCharge) : '';
-      if (last === t || c.skip === t) { if (k.status === 'late' || (k.nextDue && diffDays(k.nextDue, t) <= before)) done.push({ c, k, skipped: c.skip === t && last !== t }); return; }
-      let why = '';
-      if (k.status === 'late') { if (!last || diffDays(t, last) >= repeat) why = `Atrasado há ${k.lateDays} dia${k.lateDays === 1 ? '' : 's'}${last ? ` · última cobrança ${fmtDate(last)}` : ''}`; }
-      else if (k.nextDue) {
-        const d = diffDays(k.nextDue, t);
-        if (d <= before && (!last || last < addDays(k.nextDue, -before))) why = d === 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`;
-      }
-      if (why) out.push({ c, k, why });
-    });
-    out.sort((a, b) => (b.k.status === 'late') - (a.k.status === 'late') || b.k.lateDays - a.k.lateDays || b.k.balance - a.k.balance);
-    return { todo: out, done };
-  }
-
+  const queue = () => C.queue(list());
   function maybeNotify(n) {
     const t = today(), KEY = 'ap018_fiado_notified';
     if (!n || localStorage.getItem(KEY) === t) return;
@@ -133,45 +73,12 @@ revoke all on ap018_fiado from anon;`;
   };
 
   /* ---------- mensagens ---------- */
-  // Formatação do WhatsApp: *negrito*, _itálico_, ```monoespaçado``` e "> " citação. Cores só com emojis.
-  const SITE = () => new URL('./', location.href).href.replace(/admin\.html.*$/, '');
-  const HEAD = () => `✨ *${CONFIG.STORE_NAME.toUpperCase()}* ✨\n━━━━━━━━━━━━━━━`;
-  const short = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
-  const payBlock = () => {
-    const { pix } = cfg();
-    return pix
-      ? `💠 *Pague no Pix:*\n\`\`\`${pix}\`\`\`\n📲 Depois manda o comprovante aqui, por favor!`
-      : `💳 Me avisa como prefere pagar: *Pix*, *dinheiro* ou *cartão*.`;
-  };
-  function chargeMsg(c, k) {
-    const t = today();
-    const items = k.open.map(b => {
-      const late = b.due && b.due < t, d = b.due ? diffDays(b.due, t) : null;
-      const dot = late ? '🔴' : d !== null && d <= 3 ? '🟡' : '🟢';
-      const when = !b.due ? '' : late ? `venceu ${short(b.due)}` : d === 0 ? 'vence hoje' : d === 1 ? 'vence amanhã' : `vence ${short(b.due)}`;
-      return `${dot} ${short(b.date)} · ${b.desc || 'Compra'}\n      *${U.money(b.left)}*${when ? ` · _${when}_` : ''}`;
-    }).join('\n');
-    const intro = k.status === 'late'
-      ? `Passando pra lembrar que sua conta tem um valor *vencido desde ${fmtDate(k.oldest)}* 🔴`
-      : `Passando pra lembrar do vencimento da sua conta${k.nextDue ? ` em *${fmtDate(k.nextDue)}*` : ''} 🗓️`;
-    return `${HEAD()}\n\nOi, *${first(c.name)}*! Tudo bem? 😊\n${intro}\n\n🛍️ *Suas compras em aberto*\n${items}\n\n> 💰 *Total em aberto: ${U.money(k.balance)}*${k.status === 'late' && k.overdueVal < k.balance - 0.004 ? `\n> 🔴 Vencido: ${U.money(k.overdueVal)}` : ''}\n\n${payBlock()}\n\nQualquer dúvida é só chamar 💛\n🛒 Novidades: ${SITE()}`;
-  }
-  function statementMsg(c, k) {
-    const rows = k.ents.slice(-15).map(e => e.type === 'buy'
-      ? `🛍️ ${short(e.date)} · ${e.desc || 'Compra'}  *${U.money(e.amount)}*`
-      : `✅ ${short(e.date)} · Pagamento${e.method ? ' ' + e.method : ''}  *−${U.money(e.amount)}*`).join('\n');
-    const bal = k.balance > 0.004 ? `💰 *Saldo em aberto: ${U.money(k.balance)}*` : k.balance < -0.004 ? `💚 *Crédito: ${U.money(-k.balance)}*` : '💚 *Conta quitada* ✅';
-    return `${HEAD()}\n\nOi, *${first(c.name)}*! 😊 Segue o extrato da sua conta:\n\n📋 *Extrato*\n${rows}\n\n> 🛍️ Compras: ${U.money(k.bought)}\n> ✅ Pagamentos: ${U.money(k.paid)}\n> ${bal}${k.balance > 0.004 ? `\n\n${payBlock()}` : ''}\n\n🛒 ${SITE()}`;
-  }
-  function thanksMsg(c, amount, k) {
-    return `${HEAD()}\n\n✅ *Pagamento recebido!*\nOi, *${first(c.name)}*! Recebemos *${U.money(amount)}*. Muito obrigado! 💛\n\n${k.balance > 0.004 ? `> 💰 Saldo em aberto agora: *${U.money(k.balance)}*` : '> 💚 *Sua conta está quitada!* ✅'}\n\n🛒 Confira as novidades: ${SITE()}`;
-  }
-
   /* ---------- persistência ---------- */
   async function save(c, msg) {
     try {
       await DB.saveFiado(c);
-      const i = list().findIndex(x => x.id === c.id);
+      S().fiado = S().fiado || [];
+      const i = S().fiado.findIndex(x => x.id === c.id);
       if (i >= 0) S().fiado[i] = c; else S().fiado.push(c);
       if (msg) A().toast(msg);
       render(); if (V.open) openSheet(V.open);
@@ -196,6 +103,8 @@ revoke all on ap018_fiado from anon;`;
     if (!el) return;
     if (S().fiadoErr && !list().length && /404|42P01|PGRST20|does not exist|relation/i.test(S().fiadoErr)) { el.innerHTML = setupCard(); return; }
     const rows = list().map(c => ({ c, k: calc(c) }));
+    // configuração antiga (só deste navegador) passa para o banco, para valer também no app do celular
+    if (!S().fiadoErr && C.needsMigration()) saveCfg(cfg());
     const t = today(), month = t.slice(0, 7);
     const toReceive = rows.reduce((s, r) => s + Math.max(0, r.k.balance), 0);
     const late = rows.filter(r => r.k.status === 'late');
@@ -229,6 +138,7 @@ revoke all on ap018_fiado from anon;`;
           <input class="field h-10 flex-1 min-w-[180px]" placeholder="Buscar cliente por nome ou WhatsApp" id="fdSearch" value="${U.esc(V.q)}">
           <div class="flex flex-wrap gap-1">${fbtn('open', 'Em aberto')}${fbtn('late', `Vencidos${late.length ? ` (${late.length})` : ''}`)}${fbtn('paid', 'Quitados')}${fbtn('all', 'Todos')}</div>
           <button class="btn-primary h-10 px-4 text-sm" data-fd-new>+ Novo cliente</button>
+          <a class="btn-ghost h-10 px-4 text-sm inline-flex items-center" href="fiado.html" target="_blank" rel="noopener" title="Abra no celular e adicione à tela inicial">📱 App do celular</a>
         </div>
         <details class="text-sm" ${pix ? '' : 'open'}>
           <summary class="cursor-pointer text-xs font-semibold text-slate-500">⚙️ Chave Pix, prazo e lembretes${pix ? ` · Pix: ${U.esc(pix)} · ${days} dias` : ' · configure a chave Pix que vai na mensagem de cobrança'}</summary>
@@ -409,7 +319,7 @@ revoke all on ap018_fiado from anon;`;
       if (!c) return;
       const k = calc(c);
       if (!confirm(`Excluir ${c.name} do fiado${k.balance > 0.004 ? ` com ${U.money(k.balance)} ainda em aberto` : ''}? O extrato será apagado.`)) return;
-      try { await DB.deleteFiado(c.id); S().fiado = list().filter(x => x.id !== c.id); closeSheet(); render(); A().toast('Cliente excluído do fiado'); A().refresh(true); } catch (err) { A().handleError(err); }
+      try { await DB.deleteFiado(c.id); S().fiado = (S().fiado || []).filter(x => x.id !== c.id); closeSheet(); render(); A().toast('Cliente excluído do fiado'); A().refresh(true); } catch (err) { A().handleError(err); }
       return;
     }
     if (t.closest('[data-fd-copysql]')) { const ta = $('#fdSql'); ta.select(); try { await navigator.clipboard.writeText(ta.value); } catch (err) { document.execCommand('copy'); } A().toast('SQL copiado'); return; }
@@ -447,8 +357,7 @@ revoke all on ap018_fiado from anon;`;
     if (!['fdClient', 'fdBuy', 'fdPay', 'fdCfg'].includes(f.id)) return;
     e.preventDefault();
     if (f.id === 'fdCfg') {
-      saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3 });
-      A().toast('Configuração do fiado salva');
+      if (await saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3 })) A().toast('Configuração do fiado salva (vale no painel e no app)');
       return render();
     }
     if (f.id === 'fdClient') {
@@ -487,13 +396,6 @@ revoke all on ap018_fiado from anon;`;
     }
   });
 
-  function parseMoney(v) {
-    const s = String(v || '').replace(/[^\d,.-]/g, '');
-    if (!s) return 0;
-    // "1.234,56" → 1234.56 ; "12.5" → 12.5 ; "12,5" → 12.5
-    if (s.includes(',')) return parseFloat(s.replace(/\./g, '').replace(',', '.')) || 0;
-    return parseFloat(s) || 0;
-  }
 
   window.APFiado = {
     render,
