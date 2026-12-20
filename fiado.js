@@ -26,7 +26,7 @@ revoke all on ap018_fiado from anon;`;
     let c = {};
     try { c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { /* vazio */ }
     const pix = c.pix ?? (/exemplo/.test(CONFIG.PIX_KEY || '') ? '' : CONFIG.PIX_KEY || '');
-    return { pix, days: Number(c.days) || 30 };
+    return { pix, days: Number(c.days) || 30, before: c.before === undefined ? 1 : Number(c.before) || 0, repeat: Number(c.repeat) || 3 };
   };
   const saveCfg = c => localStorage.setItem(CFG_KEY, JSON.stringify(c));
   const iso = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
@@ -62,6 +62,65 @@ revoke all on ap018_fiado from anon;`;
     if (balance > 0.004) status = overdue.length ? 'late' : (nextDue && diffDays(nextDue, t) <= 3 ? 'soon' : 'ok');
     else if (balance < -0.004) status = 'credit';
     return { ents, open, overdue, overdueVal, balance, bought: r2(bought), paid: r2(paid), nextDue, oldest, lateDays: oldest ? diffDays(t, oldest) : 0, limit, over: limit > 0 && balance > limit, status };
+  }
+
+  /* ---------- fila de cobranças do dia ----------
+   * Entra na fila: saldo em aberto e WhatsApp válido, e
+   *  - vencido: nunca cobrado ou última cobrança há "repeat" dias ou mais;
+   *  - em dia: vencimento chega em até "before" dias (0 = só no dia) e ainda não foi cobrado nessa janela.
+   * Quem já foi cobrado hoje ou foi pulado hoje sai da fila. */
+  function queue() {
+    const t = today(), { before, repeat } = cfg();
+    const out = [], done = [];
+    list().forEach(c => {
+      const k = calc(c);
+      if (k.balance <= 0.004 || U.waPhone(c.phone).length < 12) return;
+      const last = c.lastCharge ? iso(c.lastCharge) : '';
+      if (last === t || c.skip === t) { if (k.status === 'late' || (k.nextDue && diffDays(k.nextDue, t) <= before)) done.push({ c, k, skipped: c.skip === t && last !== t }); return; }
+      let why = '';
+      if (k.status === 'late') { if (!last || diffDays(t, last) >= repeat) why = `Atrasado há ${k.lateDays} dia${k.lateDays === 1 ? '' : 's'}${last ? ` · última cobrança ${fmtDate(last)}` : ''}`; }
+      else if (k.nextDue) {
+        const d = diffDays(k.nextDue, t);
+        if (d <= before && (!last || last < addDays(k.nextDue, -before))) why = d === 0 ? 'Vence hoje' : d === 1 ? 'Vence amanhã' : `Vence em ${d} dias`;
+      }
+      if (why) out.push({ c, k, why });
+    });
+    out.sort((a, b) => (b.k.status === 'late') - (a.k.status === 'late') || b.k.lateDays - a.k.lateDays || b.k.balance - a.k.balance);
+    return { todo: out, done };
+  }
+
+  function maybeNotify(n) {
+    const t = today(), KEY = 'ap018_fiado_notified';
+    if (!n || localStorage.getItem(KEY) === t) return;
+    localStorage.setItem(KEY, t);
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try { new Notification('Alex Premium 018 · fiado', { body: `${n} cobrança(s) de fiado para enviar hoje`, tag: 'ap018-fiado' }); } catch (e) { /* sem suporte */ }
+    }
+    setTimeout(() => A().toast(`📣 ${n} cobrança(s) de fiado para hoje — veja na aba Fiado`), 1500);
+  }
+
+  function queueCard() {
+    const { todo, done } = queue();
+    if (!todo.length && !done.length) return '';
+    const nx = todo[0];
+    return `<div class="kpi ${todo.length ? '!border-gold bg-amber-50/40' : ''}">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-extrabold text-lg">📣 Cobranças de hoje ${todo.length ? `<span class="st st-Aguardando">${todo.length} para enviar</span>` : '<span class="st st-Pago">tudo enviado ✓</span>'}</h2>
+          <p class="text-xs text-slate-500">Quem vence hoje${cfg().before ? ' ou amanhã' : ''} e quem está atrasado (repete a cada ${cfg().repeat} dias). Clique em enviar: o WhatsApp abre com a mensagem pronta, você só aperta enviar lá e volta para a próxima.</p>
+        </div>
+        ${nx ? `<a class="btn-wa h-11 px-5 text-sm" target="_blank" rel="noopener" data-fd-charge="${U.esc(nx.c.id)}" href="${wa(nx.c.phone, chargeMsg(nx.c, nx.k))}">💬 Enviar próxima: ${U.esc(first(nx.c.name))} (1 de ${todo.length})</a>` : ''}
+      </div>
+      ${todo.length ? `<div class="mt-3 divide-y divide-slate-100">${todo.map((r, i) => `
+        <div class="py-2 flex flex-wrap items-center gap-2 text-sm">
+          <span class="w-5 text-xs text-slate-400">${i + 1}</span>
+          <button class="flex-1 min-w-[180px] text-left" data-fd-open="${U.esc(r.c.id)}"><b>${U.esc(r.c.name)}</b> <span class="text-xs ${r.k.status === 'late' ? 'text-red-600 font-semibold' : 'text-slate-500'}">· ${U.esc(r.why)}</span></button>
+          <span class="font-bold">${U.money(r.k.balance)}</span>
+          <a class="btn-wa h-8 px-3 text-xs" target="_blank" rel="noopener" data-fd-charge="${U.esc(r.c.id)}" href="${wa(r.c.phone, chargeMsg(r.c, r.k))}">💬 Enviar</a>
+          <button class="btn-ghost h-8 px-3 text-xs" data-fd-skip="${U.esc(r.c.id)}">Pular hoje</button>
+        </div>`).join('')}</div>` : ''}
+      ${done.length ? `<p class="mt-2 text-xs text-slate-500">Feitas hoje: ${done.map(r => `${U.esc(first(r.c.name))}${r.skipped ? ' (pulada)' : ' ✓'}`).join(', ')}</p>` : ''}
+    </div>`;
   }
 
   const chip = (c, k) => {
@@ -133,7 +192,7 @@ revoke all on ap018_fiado from anon;`;
       return true;
     }).sort((a, b) => (b.k.status === 'late') - (a.k.status === 'late') || b.k.lateDays - a.k.lateDays || b.k.balance - a.k.balance || String(a.c.name).localeCompare(String(b.c.name)));
     const kpi = (label, value, sub, icon, cls = '') => `<div class="kpi ${cls}"><div class="flex items-center justify-between"><p class="text-xs font-semibold text-slate-500">${label}</p><span>${icon}</span></div><p class="text-2xl font-extrabold mt-1">${value}</p><p class="text-xs text-slate-500 mt-1">${sub}</p></div>`;
-    const { pix, days } = cfg();
+    const { pix, days, before, repeat } = cfg();
     const fbtn = (v, l) => `<button class="tab-btn !h-9 ${V.filter === v ? 'active' : ''}" data-fd-filter="${v}">${l}</button>`;
 
     el.innerHTML = `
@@ -144,6 +203,8 @@ revoke all on ap018_fiado from anon;`;
         ${kpi('Recebido no mês', U.money(recMonth), 'pagamentos lançados', '✅')}
       </div>
 
+      ${queueCard()}
+
       <div class="kpi space-y-3">
         <div class="flex flex-wrap items-center gap-2">
           <input class="field h-10 flex-1 min-w-[180px]" placeholder="Buscar cliente por nome ou WhatsApp" id="fdSearch" value="${U.esc(V.q)}">
@@ -151,10 +212,12 @@ revoke all on ap018_fiado from anon;`;
           <button class="btn-primary h-10 px-4 text-sm" data-fd-new>+ Novo cliente</button>
         </div>
         <details class="text-sm" ${pix ? '' : 'open'}>
-          <summary class="cursor-pointer text-xs font-semibold text-slate-500">⚙️ Chave Pix e prazo padrão${pix ? ` · Pix: ${U.esc(pix)} · ${days} dias` : ' · configure a chave Pix que vai na mensagem de cobrança'}</summary>
+          <summary class="cursor-pointer text-xs font-semibold text-slate-500">⚙️ Chave Pix, prazo e lembretes${pix ? ` · Pix: ${U.esc(pix)} · ${days} dias` : ' · configure a chave Pix que vai na mensagem de cobrança'}</summary>
           <form id="fdCfg" class="mt-2 flex flex-wrap items-end gap-2">
             <label class="flex-1 min-w-[200px]"><span class="label">Chave Pix (vai na mensagem de cobrança)</span><input name="pix" class="field h-10" value="${U.esc(pix)}" placeholder="CPF, CNPJ, celular, e-mail ou chave aleatória"></label>
             <label class="w-36"><span class="label">Prazo padrão (dias)</span><input name="days" type="number" min="1" max="120" class="field h-10" value="${days}"></label>
+            <label class="w-44"><span class="label">Lembrete antes</span><select name="before" class="field h-10"><option value="0" ${before === 0 ? 'selected' : ''}>Só no dia</option><option value="1" ${before === 1 ? 'selected' : ''}>1 dia antes</option><option value="2" ${before === 2 ? 'selected' : ''}>2 dias antes</option></select></label>
+            <label class="w-44"><span class="label">Atrasados: repetir a cada</span><select name="repeat" class="field h-10">${[2, 3, 5, 7].map(n => `<option value="${n}" ${repeat === n ? 'selected' : ''}>${n} dias</option>`).join('')}</select></label>
             <button class="btn-ghost h-10 px-4 text-sm">Salvar</button>
           </form>
         </details>
@@ -313,6 +376,8 @@ revoke all on ap018_fiado from anon;`;
       if (c) setTimeout(() => save({ ...c, lastCharge: new Date().toISOString() }), 300);
       return;
     }
+    const sk = t.closest('[data-fd-skip]');
+    if (sk) { const c = byId(sk.dataset.fdSkip); if (c) save({ ...c, skip: today() }, `${first(c.name)} fica para outro dia`); return; }
     const dl = t.closest('[data-fd-del]');
     if (dl) {
       const c = byId(V.open);
@@ -363,7 +428,7 @@ revoke all on ap018_fiado from anon;`;
     if (!['fdClient', 'fdBuy', 'fdPay', 'fdCfg'].includes(f.id)) return;
     e.preventDefault();
     if (f.id === 'fdCfg') {
-      saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)) });
+      saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3 });
       A().toast('Configuração do fiado salva');
       return render();
     }
@@ -413,7 +478,8 @@ revoke all on ap018_fiado from anon;`;
 
   window.APFiado = {
     render,
-    count: () => { try { return list().filter(c => calc(c).status === 'late').length; } catch (e) { return 0; } },
+    // badge da aba = cobranças para enviar hoje
+    count: () => { try { const n = queue().todo.length; maybeNotify(n); return n; } catch (e) { return 0; } },
     _calc: calc
   };
 })();
