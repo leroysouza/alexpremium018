@@ -10,7 +10,7 @@
   const { cfg, today, addDays, diffDays, fmtDate, r2, tail, first, fmtPhone, wa, calc, chargeMsg, statementMsg, thanksMsg, parseMoney } = C;
   const $ = (s, r = document) => r.querySelector(s);
   const METHODS = ['Dinheiro', 'Pix', 'Cartão', 'Maquininha', 'Outro'];
-  const S = { rows: [], list: [], filter: 'owe', q: '', run: null, sheet: null, loading: false };
+  const S = { rows: [], list: [], orders: [], filter: 'owe', q: '', run: null, sheet: null, loading: false };
   const esc = U.esc, money = U.money;
 
   /* ---------- util ---------- */
@@ -42,7 +42,15 @@
     if (S.loading) return;
     S.loading = true;
     await guard(async () => {
-      S.rows = await DB.getFiado();
+      const [rows, orders] = await Promise.all([DB.getFiado(), DB.getOrders().catch(() => [])]);
+      S.rows = rows; S.orders = orders.filter(o => o.fiadoId);
+      S.list = C.split(S.rows);
+      // pagamentos online (cartão SumUp) que já caíram entram sozinhos na conta
+      for (const c of C.reconcile(S.list, S.orders)) {
+        await DB.saveFiado(c);
+        const i = S.rows.findIndex(x => x.id === c.id); if (i >= 0) S.rows[i] = c;
+        toast(`💳 Pagamento online de ${first(c.name)} lançado`);
+      }
       S.list = C.split(S.rows);
       render();
       if (!silent) toast('Atualizado');
@@ -62,6 +70,19 @@
       return true;
     });
   }
+
+  // Cobrança: garante o link do cartão com o valor atual, registra e abre o WhatsApp (janela aberta já no toque)
+  async function sendCharge(id, win) {
+    let c = byId(id); if (!c) { if (win) win.close(); return null; }
+    try { const up = await C.ensureCardLink(c, calc(c), S.orders); if (up) { c = up; if (!S.orders.some(o => o.id === up.card.orderId)) S.orders.push({ id: up.card.orderId, fiadoId: c.id }); } }
+    catch (e) { console.warn('cartão', e); toast('Link do cartão indisponível; vai só o Pix.'); }
+    c = { ...c, lastCharge: new Date().toISOString() };
+    const ok = await save(c);
+    const url = wa(c.phone, chargeMsg(c, calc(c)));
+    if (win) win.location.href = url; else location.href = url;
+    return ok ? c : null;
+  }
+  const pixBtn = (c, k, cls) => { const code = C.pixMsg(c, k); return code ? `<a class="btn ${cls || ''}" target="_blank" rel="noopener" href="${wa(c.phone, code)}">📋 Pix copia e cola</a>` : ''; };
 
   /* ---------- telas ---------- */
   function showLogin(err) {
@@ -149,8 +170,9 @@
         <div class="row between"><div><h2 style="font-size:22px">${esc(c.name)}</h2><span class="tiny muted">${esc(fmtPhone(c.phone))}</span></div>${pill(k)}</div>
         <div class="grid2"><div class="kpi"><span>Em aberto</span><b>${money(k.balance)}</b></div><div class="kpi"><span>Vencido</span><b style="${k.overdueVal ? 'color:var(--red)' : ''}">${money(k.overdueVal)}</b></div></div>
         <details><summary class="small muted" style="cursor:pointer">Ver mensagem</summary><div class="msg" style="margin-top:8px">${esc(msg)}</div></details>
-        ${R.waiting ? `<p class="small" style="margin:0;color:var(--ok)">✓ WhatsApp aberto. Enviou? Toque em <b>Próximo</b>.</p>` : ''}
-        <a class="btn btn-wa btn-big w100" href="${wa(c.phone, msg)}" target="_blank" rel="noopener" data-run-send>💬 ${R.waiting ? 'Abrir de novo' : 'Enviar no WhatsApp'}</a>
+        ${R.waiting ? `<p class="small" style="margin:0;color:var(--ok)">✓ Cobrança aberta no WhatsApp.${C.pixMsg(c, k) ? ' Agora mande o <b>Pix copia e cola</b> (2ª mensagem) e toque em <b>Próximo</b>.' : ' Enviou? Toque em <b>Próximo</b>.'}</p>` : ''}
+        ${R.waiting ? `${pixBtn(c, k, 'btn-gold btn-big w100') || ''}<a class="btn w100" href="${wa(c.phone, msg)}" target="_blank" rel="noopener">💬 Abrir a cobrança de novo</a>`
+          : `<button class="btn btn-wa btn-big w100" data-run-send>💬 Enviar no WhatsApp</button>`}
         <div class="grid2">
           <button class="btn" data-run-skip>Pular hoje</button>
           <button class="btn ${R.waiting ? 'btn-gold' : ''}" data-run-next>Próximo ›</button>
@@ -158,9 +180,10 @@
       </div>`;
   }
   async function runSent() {
-    const R = S.run; if (!R) return;
-    const c = byId(R.ids[R.i]);
-    if (!R.waiting && c) { R.waiting = true; R.sent++; save({ ...c, lastCharge: new Date().toISOString() }); }
+    const R = S.run; if (!R || R.waiting) return;
+    const win = window.open('about:blank', '_blank');
+    R.waiting = true; R.sent++;
+    await sendCharge(R.ids[R.i], win);
     renderRun();
   }
   function runNext() { const R = S.run; if (!R) return; R.i++; R.waiting = false; renderRun(); window.scrollTo(0, 0); }
@@ -211,7 +234,7 @@
         </div>
         <div>${pill(k)}${k.over ? ' <span class="pill p-late">Acima do limite</span>' : ''}${c.lastCharge ? ` <span class="tiny muted">· cobrado ${fmtDate(C.iso(c.lastCharge))}</span>` : ''}</div>
         ${f === 'buy' ? buyForm : f === 'pay' ? payForm : f === 'edit' ? clientForm(c) : `
-          ${hasWa(c) && k.balance > 0.004 ? `<a class="btn btn-wa btn-big w100" target="_blank" rel="noopener" href="${wa(c.phone, chargeMsg(c, k))}" data-charge="${esc(c.id)}">💬 Cobrar no WhatsApp</a>` : ''}
+          ${hasWa(c) && k.balance > 0.004 ? `<button class="btn btn-wa btn-big w100" data-charge="${esc(c.id)}">💬 Cobrar no WhatsApp</button>${pixBtn(c, k, 'w100')}` : ''}
           <div class="grid2"><button class="btn btn-gold" data-form="pay">💵 Recebi</button><button class="btn" data-form="buy">🛍️ Compra</button></div>
           <div class="grid2">${hasWa(c) && k.ents.length ? `<a class="btn" target="_blank" rel="noopener" href="${wa(c.phone, statementMsg(c, k))}">📄 Extrato</a>` : '<span></span>'}<button class="btn" data-form="edit">✏️ Editar</button></div>`}
         <h3 style="margin-top:6px">Extrato</h3>
@@ -253,6 +276,7 @@
           <div><label>Lembrar antes</label><select name="before" class="field"><option value="0" ${before === 0 ? 'selected' : ''}>No dia</option><option value="1" ${before === 1 ? 'selected' : ''}>1 dia</option><option value="2" ${before === 2 ? 'selected' : ''}>2 dias</option></select></div>
           <div><label>Atrasado: repetir</label><select name="repeat" class="field">${[2, 3, 5, 7].map(n => `<option value="${n}" ${repeat === n ? 'selected' : ''}>${n} dias</option>`).join('')}</select></div>
         </div>
+        <label class="chk"><input type="checkbox" name="card" ${cfg().card ? 'checked' : ''} ${CONFIG.PAY_ONLINE ? '' : 'disabled'}> Link de cartão (SumUp) na cobrança</label>
         <button class="btn btn-gold w100">Salvar ajustes</button>
         <p class="tiny muted" style="margin:0">Valem aqui e na aba Fiado do painel.</p>
       </form>
@@ -279,7 +303,7 @@
     const op = t.closest('[data-open]'); if (op) return openClient(op.dataset.open);
     const fm = t.closest('[data-form]'); if (fm && S.sheet) return openClient(S.sheet.id, fm.dataset.form || null);
     const du = t.closest('[data-due]'); if (du) { $('#fBuy').due.value = addDays(today(), Number(du.dataset.due)); return; }
-    const ch = t.closest('[data-charge]'); if (ch) { const c = byId(ch.dataset.charge); if (c) setTimeout(() => save({ ...c, lastCharge: new Date().toISOString() }, 'Cobrança registrada'), 400); return; }
+    const ch = t.closest('[data-charge]'); if (ch) { const win = window.open('about:blank', '_blank'); await sendCharge(ch.dataset.charge, win); return; }
     const dl = t.closest('[data-del]');
     if (dl && S.sheet) {
       const c = byId(S.sheet.id); const en = c && (c.entries || []).find(x => x.id === dl.dataset.del);
@@ -318,7 +342,7 @@
     e.preventDefault();
     const now = new Date().toISOString();
     if (f.id === 'fCfg') {
-      const row = C.cfgRow({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3 });
+      const row = C.cfgRow({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3, card: f.card.checked });
       if (await save(row, 'Ajustes salvos')) { C.setCfgRow(row); closeSheet(); }
       return;
     }

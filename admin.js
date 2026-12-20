@@ -112,19 +112,20 @@
   async function refresh(silent) {
     try {
       const [products, orders, events, coupons, reviews, couriers, routes, fiado] = await Promise.all([DB.getProducts(), DB.getOrders(), DB.getEvents(), DB.getCoupons().catch(() => []), DB.getReviews(true).catch(() => []), DB.getCouriers().catch(() => []), DB.getRoutes().catch(() => []), DB.getFiado().catch(e => { S.fiadoErr = String(e && e.message || e); return null; })]);
-      S.products = products; S.orders = orders; S.events = events; S.coupons = coupons; S.reviews = reviews; S.couriers = couriers; S.routes = routes;
+      S.products = products; S.fiadoOrders = orders.filter(o => o.fiadoId); S.orders = orders.filter(o => !o.fiadoId); S.events = events; S.coupons = coupons; S.reviews = reviews; S.couriers = couriers; S.routes = routes;
       if (fiado) { S.fiado = fiado; S.fiadoErr = ''; } else if (!S.fiado) S.fiado = [];
       const pend = reviews.filter(r => !r.approved).length;
       $('#revBadge').textContent = pend;
       $('#revBadge').classList.toggle('hidden', !pend);
-      const n = orders.filter(o => o.status === 'Novo').length;
-      const alerted = alertNewOrders(orders);
+      const n = S.orders.filter(o => o.status === 'Novo').length;
+      const alerted = alertNewOrders(S.orders);
       document.title = (n ? `(${n}) ` : '') + 'Painel | Alex Premium 018';
       $('#newBadge').textContent = n;
       $('#newBadge').classList.toggle('hidden', !n);
       const opp = window.APOpps ? window.APOpps.count() : 0;
       $('#oppBadge').textContent = opp;
       $('#oppBadge').classList.toggle('hidden', !opp);
+      if (window.APFiado && fiado) window.APFiado.sync();
       const fd = window.APFiado ? window.APFiado.count() : 0;
       $('#fiadoBadge').textContent = fd;
       $('#fiadoBadge').classList.toggle('hidden', !fd);

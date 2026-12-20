@@ -58,6 +58,7 @@ revoke all on ap018_fiado from anon;`;
           <button class="flex-1 min-w-[180px] text-left" data-fd-open="${U.esc(r.c.id)}"><b>${U.esc(r.c.name)}</b> <span class="text-xs ${r.k.status === 'late' ? 'text-red-600 font-semibold' : 'text-slate-500'}">· ${U.esc(r.why)}</span></button>
           <span class="font-bold">${U.money(r.k.balance)}</span>
           <a class="btn-wa h-8 px-3 text-xs" target="_blank" rel="noopener" data-fd-charge="${U.esc(r.c.id)}" href="${wa(r.c.phone, chargeMsg(r.c, r.k))}">💬 Enviar</a>
+          ${pixBtn(r.c, r.k, 'h-8 px-3 text-xs')}
           <button class="btn-ghost h-8 px-3 text-xs" data-fd-skip="${U.esc(r.c.id)}">Pular hoje</button>
         </div>`).join('')}</div>` : ''}
       ${done.length ? `<p class="mt-2 text-xs text-slate-500">Feitas hoje: ${done.map(r => `${U.esc(first(r.c.name))}${r.skipped ? ' (pulada)' : ' ✓'}`).join(', ')}</p>` : ''}
@@ -73,6 +74,42 @@ revoke all on ap018_fiado from anon;`;
   };
 
   /* ---------- mensagens ---------- */
+  // 2ª mensagem com o Pix copia e cola (só o código, fácil de copiar)
+  const pixBtn = (c, k, cls) => {
+    const code = C.pixMsg(c, k);
+    return code ? `<a class="btn-ghost ${cls} inline-flex items-center" target="_blank" rel="noopener" data-fd-pix="${U.esc(c.id)}" href="${wa(c.phone, code)}" title="Envia só o código Pix copia e cola, com o valor">📋 Pix copia e cola${c.pixSent && iso(c.pixSent) === today() ? ' ✓' : ''}</a>` : '';
+  };
+  // Cobrar: garante o link do cartão (SumUp) com o valor atual, registra a cobrança e abre o WhatsApp
+  async function sendCharge(id) {
+    let c = byId(id);
+    if (!c) return;
+    const win = window.open('about:blank', '_blank');
+    try { const up = await C.ensureCardLink(c, calc(c), S().fiadoOrders || []); if (up) c = up; }
+    catch (err) { console.warn('link do cartão', err); A().toast('Não deu para gerar o link do cartão; a mensagem vai só com o Pix.'); }
+    c = { ...c, lastCharge: new Date().toISOString() };
+    await save(c);
+    const url = wa(c.phone, chargeMsg(c, calc(c)));
+    if (win) win.location.href = url; else location.href = url;
+  }
+  // Pagamentos online (cartão SumUp) do fiado que já caíram → lança na conta do cliente
+  let syncing = false;
+  async function sync() {
+    if (syncing) return;
+    const ups = C.reconcile(list(), S().fiadoOrders || []);
+    if (!ups.length) return;
+    syncing = true;
+    for (const c of ups) {
+      try {
+        await DB.saveFiado(c);
+        const i = (S().fiado || []).findIndex(x => x.id === c.id);
+        if (i >= 0) S().fiado[i] = c;
+        A().toast(`💳 Pagamento online de ${first(c.name)} lançado no fiado`);
+      } catch (e) { console.warn('sync fiado', e); }
+    }
+    syncing = false;
+    render();
+  }
+
   /* ---------- persistência ---------- */
   async function save(c, msg) {
     try {
@@ -147,6 +184,7 @@ revoke all on ap018_fiado from anon;`;
             <label class="w-36"><span class="label">Prazo padrão (dias)</span><input name="days" type="number" min="1" max="120" class="field h-10" value="${days}"></label>
             <label class="w-44"><span class="label">Lembrete antes</span><select name="before" class="field h-10"><option value="0" ${before === 0 ? 'selected' : ''}>Só no dia</option><option value="1" ${before === 1 ? 'selected' : ''}>1 dia antes</option><option value="2" ${before === 2 ? 'selected' : ''}>2 dias antes</option></select></label>
             <label class="w-44"><span class="label">Atrasados: repetir a cada</span><select name="repeat" class="field h-10">${[2, 3, 5, 7].map(n => `<option value="${n}" ${repeat === n ? 'selected' : ''}>${n} dias</option>`).join('')}</select></label>
+            <label class="flex items-center gap-2 text-sm h-10"><input type="checkbox" name="card" ${cfg().card ? 'checked' : ''} ${CONFIG.PAY_ONLINE ? '' : 'disabled'}> Link de cartão (SumUp) na cobrança</label>
             <button class="btn-ghost h-10 px-4 text-sm">Salvar</button>
           </form>
         </details>
@@ -235,6 +273,7 @@ revoke all on ap018_fiado from anon;`;
         <button class="btn-primary h-10 px-4 text-sm" data-fd-form="buy">+ Compra</button>
         <button class="btn-ghost h-10 px-4 text-sm" data-fd-form="pay">💵 Recebi</button>
         ${hasWa && k.balance > 0.004 ? `<a class="btn-wa h-10 px-4 text-sm" target="_blank" rel="noopener" data-fd-charge="${U.esc(c.id)}" href="${wa(c.phone, chargeMsg(c, k))}">💬 Cobrar</a>` : ''}
+        ${hasWa && k.balance > 0.004 ? pixBtn(c, k, 'h-10 px-4 text-sm') : ''}
         ${hasWa && k.ents.length ? `<a class="btn-ghost h-10 px-4 text-sm" target="_blank" rel="noopener" href="${wa(c.phone, statementMsg(c, k))}">📄 Enviar extrato</a>` : ''}
         <button class="btn-ghost h-10 px-4 text-sm" data-fd-form="edit">✏️ Editar</button>
       </div>
@@ -300,11 +339,9 @@ revoke all on ap018_fiado from anon;`;
     const du = t.closest('[data-fd-due]');
     if (du) { const f = $('#fdBuy'); f.due.value = addDays(f.date.value || today(), Number(du.dataset.fdDue)); return; }
     const ch = t.closest('[data-fd-charge]');
-    if (ch) {
-      const c = byId(ch.dataset.fdCharge);
-      if (c) setTimeout(() => save({ ...c, lastCharge: new Date().toISOString() }), 300);
-      return;
-    }
+    if (ch) { e.preventDefault(); return sendCharge(ch.dataset.fdCharge); }
+    const px = t.closest('[data-fd-pix]');
+    if (px) { const c = byId(px.dataset.fdPix); if (c) save({ ...c, pixSent: new Date().toISOString() }); return; }
     const sk = t.closest('[data-fd-skip]');
     if (sk) { const c = byId(sk.dataset.fdSkip); if (c) save({ ...c, skip: today() }, `${first(c.name)} fica para outro dia`); return; }
     const dl = t.closest('[data-fd-del]');
@@ -357,7 +394,7 @@ revoke all on ap018_fiado from anon;`;
     if (!['fdClient', 'fdBuy', 'fdPay', 'fdCfg'].includes(f.id)) return;
     e.preventDefault();
     if (f.id === 'fdCfg') {
-      if (await saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3 })) A().toast('Configuração do fiado salva (vale no painel e no app)');
+      if (await saveCfg({ pix: f.pix.value.trim(), days: Math.max(1, Math.min(120, Number(f.days.value) || 30)), before: Number(f.before.value) || 0, repeat: Number(f.repeat.value) || 3, card: f.card.checked })) A().toast('Configuração do fiado salva (vale no painel e no app)');
       return render();
     }
     if (f.id === 'fdClient') {
@@ -400,6 +437,7 @@ revoke all on ap018_fiado from anon;`;
   window.APFiado = {
     render,
     // badge da aba = cobranças para enviar hoje
+    sync,
     count: () => { try { const n = queue().todo.length; maybeNotify(n); return n; } catch (e) { return 0; } },
     _calc: calc
   };

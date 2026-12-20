@@ -15,7 +15,11 @@
   const cfg = () => {
     const c = CFG_ROW || legacy() || {};
     const pix = c.pix ?? (/exemplo/.test(CONFIG.PIX_KEY || '') ? '' : CONFIG.PIX_KEY || '');
-    return { pix, days: Number(c.days) || 30, before: c.before === undefined ? 1 : Number(c.before) || 0, repeat: Number(c.repeat) || 3 };
+    return {
+      pix, days: Number(c.days) || 30, before: c.before === undefined ? 1 : Number(c.before) || 0, repeat: Number(c.repeat) || 3,
+      pixName: c.pixName || CONFIG.STORE_NAME, pixCity: c.pixCity || 'ARACATUBA',
+      card: c.card === undefined ? !!CONFIG.PAY_ONLINE : !!c.card
+    };
   };
   // Separa a linha de configuração dos clientes e guarda a configuração
   const split = rows => {
@@ -23,7 +27,7 @@
     CFG_ROW = r.find(x => x && x.id === CFG_ID) || null;
     return r.filter(x => x && x.id && !String(x.id).startsWith('_'));
   };
-  const cfgRow = c => ({ id: CFG_ID, pix: c.pix || '', days: c.days, before: c.before, repeat: c.repeat });
+  const cfgRow = c => ({ id: CFG_ID, pix: c.pix || '', days: c.days, before: c.before, repeat: c.repeat, pixName: c.pixName || '', pixCity: c.pixCity || '', card: c.card });
   const needsMigration = () => !CFG_ROW && !!legacy();
 
   const iso = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); };
@@ -90,12 +94,94 @@
   const SITE = () => new URL('./', location.href).href.replace(/admin\.html.*$/, '');
   const HEAD = () => `✨ *${CONFIG.STORE_NAME.toUpperCase()}* ✨\n━━━━━━━━━━━━━━━`;
   const short = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
-  const payBlock = () => {
+  /* ---------- Pix: chave normalizada e "copia e cola" (BR Code / EMV do Banco Central) ---------- */
+  function pixKey(raw) {
+    const k = String(raw || '').trim();
+    if (!k) return { key: '', type: '' };
+    if (/@/.test(k)) return { key: k.toLowerCase(), type: 'e-mail' };
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k)) return { key: k.toLowerCase(), type: 'chave aleatória' };
+    const d = U.digits(k);
+    if (/^\+|\(/.test(k) || (d.length === 13 && d.startsWith('55'))) return { key: '+' + (d.length <= 11 ? '55' + d : d), type: 'celular' };
+    if (d.length === 14) return { key: d, type: 'CNPJ' };
+    if (d.length === 11) return { key: d, type: 'CPF' };
+    return { key: k, type: 'chave' };
+  }
+  const ascii = (s, n) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 ]/g, '').trim().toUpperCase().slice(0, n);
+  const emv = (id, v) => id + String(v.length).padStart(2, '0') + v;
+  function crc16(str) {
+    let c = 0xFFFF;
+    for (const b of new TextEncoder().encode(str)) {
+      c ^= b << 8;
+      for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xFFFF : (c << 1) & 0xFFFF;
+    }
+    return c.toString(16).toUpperCase().padStart(4, '0');
+  }
+  function pixCode(amount, txid) {
+    const { pix, pixName, pixCity } = cfg();
+    const { key } = pixKey(pix);
+    if (!key) return '';
+    const tx = ascii(txid || '***', 25).replace(/ /g, '') || '***';
+    const body = emv('00', '01') + emv('26', emv('00', 'br.gov.bcb.pix') + emv('01', key)) + emv('52', '0000') + emv('53', '986') +
+      (amount > 0 ? emv('54', (Math.round(amount * 100) / 100).toFixed(2)) : '') + emv('58', 'BR') +
+      emv('59', ascii(pixName, 25) || 'LOJA') + emv('60', ascii(pixCity, 15) || 'BRASIL') + emv('62', emv('05', tx)) + '6304';
+    return body + crc16(body);
+  }
+  const pixTx = c => 'FIADO' + String(c.id || '').replace(/[^A-Za-z0-9]/g, '').slice(-12).toUpperCase();
+  // 2ª mensagem: só o código, para o cliente tocar, copiar e colar no app do banco
+  const pixMsg = (c, k) => pixCode(Math.max(0, k.balance), pixTx(c));
+  const cardUrl = c => c.card && c.card.orderId ? `${SITE()}pagar.html?pedido=${encodeURIComponent(c.card.orderId)}&m=card` : '';
+  const payBlock = (c, k) => {
     const { pix } = cfg();
-    return pix
-      ? `💠 *Pague no Pix:*\n\`\`\`${pix}\`\`\`\n📲 Depois manda o comprovante aqui, por favor!`
-      : `💳 Me avisa como prefere pagar: *Pix*, *dinheiro* ou *cartão*.`;
+    const pk = pixKey(pix);
+    const lines = [];
+    if (pk.key) lines.push(`💠 *Pix* (${pk.type}):\n${pk.key}\n👇 O *Pix copia e cola* já com o valor vai na próxima mensagem. É só copiar e colar no app do banco.`);
+    const cu = c && cardUrl(c);
+    if (cu && k && c.card.amount === Math.round(k.balance * 100) / 100) lines.push(`💳 *Cartão* (crédito em até 12x) — link seguro SumUp:\n${cu}`);
+    if (!lines.length) return `💳 Me avisa como prefere pagar: *Pix*, *dinheiro* ou *cartão*.`;
+    return lines.join('\n\n') + '\n\n📲 Depois manda o comprovante aqui, por favor!';
   };
+
+  /* ---------- link de cartão (SumUp) e baixa automática ----------
+   * Cria um "pedido" de pagamento do fiado em ap018_orders (id AP-8xxxxx, fiadoId = cliente). O cliente paga em
+   * pagar.html (widget SumUp, 1-12x); a função ap018-pay marca o pedido como pago e reconcile() lança o pagamento no fiado. */
+  async function ensureCardLink(c, k, orders) {
+    const { card } = cfg();
+    const amount = Math.round(k.balance * 100) / 100;
+    if (!card || !CONFIG.PAY_ONLINE || amount < 1) return null;
+    if (c.card && c.card.amount === amount && Date.now() - new Date(c.card.createdAt || 0).getTime() < 20 * 864e5) {
+      const o = (orders || []).find(x => x.id === c.card.orderId);
+      if (!o || o.payStatus !== 'paid') return null; // link atual ainda vale
+    }
+    const ids = new Set((orders || []).map(o => o.id));
+    let id;
+    do { id = 'AP-8' + String(Math.floor(Math.random() * 1e5)).padStart(5, '0'); } while (ids.has(id));
+    const now = new Date().toISOString();
+    const order = {
+      id, fiadoId: c.id, fiadoAmount: amount, createdAt: now, updatedAt: now, status: 'Aguardando Pagamento', payStatus: 'pending',
+      customer: { name: c.name, phone: c.phone }, items: [{ productId: '', name: 'Pagamento de conta (fiado)', qty: 1, price: amount, cost: amount }],
+      subtotal: amount, discount: 0, total: amount, payment: 'Cartão online (fiado)', delivery: 'Fiado', history: [{ status: 'Aguardando Pagamento', at: now, by: 'fiado' }],
+      stockDeducted: true
+    };
+    await window.AP.DB.saveOrder(order);
+    return { ...c, card: { orderId: id, amount, createdAt: now } };
+  }
+  // Pedidos de fiado pagos online que ainda não viraram pagamento na conta → devolve os clientes atualizados
+  function reconcile(clients, orders) {
+    const out = [];
+    (orders || []).filter(o => o.fiadoId && o.payStatus === 'paid').forEach(o => {
+      const c = out.find(x => x.id === o.fiadoId) || (clients || []).find(x => x.id === o.fiadoId);
+      if (!c || (c.entries || []).some(e => e.orderId === o.id)) return;
+      const p = o.pay || {};
+      const nc = { ...c, entries: [...(c.entries || []), {
+        id: 'fe_' + o.id, type: 'pay', orderId: o.id, amount: Number(o.fiadoAmount || o.total) || 0,
+        method: p.method === 'pix' ? 'Pix online (SumUp)' : `Cartão online${p.installments > 1 ? ' ' + p.installments + 'x' : ''} (SumUp)`,
+        date: iso(p.paidAt || o.paidAt || new Date()), desc: '', createdAt: new Date().toISOString()
+      }] };
+      const i = out.findIndex(x => x.id === nc.id);
+      if (i >= 0) out[i] = nc; else out.push(nc);
+    });
+    return out;
+  }
   function chargeMsg(c, k) {
     const t = today();
     const items = k.open.map(b => {
@@ -107,14 +193,14 @@
     const intro = k.status === 'late'
       ? `Passando pra lembrar que sua conta tem um valor *vencido desde ${fmtDate(k.oldest)}* 🔴`
       : `Passando pra lembrar do vencimento da sua conta${k.nextDue ? ` em *${fmtDate(k.nextDue)}*` : ''} 🗓️`;
-    return `${HEAD()}\n\nOi, *${first(c.name)}*! Tudo bem? 😊\n${intro}\n\n🛍️ *Suas compras em aberto*\n${items}\n\n> 💰 *Total em aberto: ${U.money(k.balance)}*${k.status === 'late' && k.overdueVal < k.balance - 0.004 ? `\n> 🔴 Vencido: ${U.money(k.overdueVal)}` : ''}\n\n${payBlock()}\n\nQualquer dúvida é só chamar 💛\n🛒 Novidades: ${SITE()}`;
+    return `${HEAD()}\n\nOi, *${first(c.name)}*! Tudo bem? 😊\n${intro}\n\n🛍️ *Suas compras em aberto*\n${items}\n\n> 💰 *Total em aberto: ${U.money(k.balance)}*${k.status === 'late' && k.overdueVal < k.balance - 0.004 ? `\n> 🔴 Vencido: ${U.money(k.overdueVal)}` : ''}\n\n${payBlock(c, k)}\n\nQualquer dúvida é só chamar 💛\n🛒 Novidades: ${SITE()}`;
   }
   function statementMsg(c, k) {
     const rows = k.ents.slice(-15).map(e => e.type === 'buy'
       ? `🛍️ ${short(e.date)} · ${e.desc || 'Compra'}  *${U.money(e.amount)}*`
       : `✅ ${short(e.date)} · Pagamento${e.method ? ' ' + e.method : ''}  *−${U.money(e.amount)}*`).join('\n');
     const bal = k.balance > 0.004 ? `💰 *Saldo em aberto: ${U.money(k.balance)}*` : k.balance < -0.004 ? `💚 *Crédito: ${U.money(-k.balance)}*` : '💚 *Conta quitada* ✅';
-    return `${HEAD()}\n\nOi, *${first(c.name)}*! 😊 Segue o extrato da sua conta:\n\n📋 *Extrato*\n${rows}\n\n> 🛍️ Compras: ${U.money(k.bought)}\n> ✅ Pagamentos: ${U.money(k.paid)}\n> ${bal}${k.balance > 0.004 ? `\n\n${payBlock()}` : ''}\n\n🛒 ${SITE()}`;
+    return `${HEAD()}\n\nOi, *${first(c.name)}*! 😊 Segue o extrato da sua conta:\n\n📋 *Extrato*\n${rows}\n\n> 🛍️ Compras: ${U.money(k.bought)}\n> ✅ Pagamentos: ${U.money(k.paid)}\n> ${bal}${k.balance > 0.004 ? `\n\n${payBlock(c, k)}` : ''}\n\n🛒 ${SITE()}`;
   }
   function thanksMsg(c, amount, k) {
     return `${HEAD()}\n\n✅ *Pagamento recebido!*\nOi, *${first(c.name)}*! Recebemos *${U.money(amount)}*. Muito obrigado! 💛\n\n${k.balance > 0.004 ? `> 💰 Saldo em aberto agora: *${U.money(k.balance)}*` : '> 💚 *Sua conta está quitada!* ✅'}\n\n🛒 Confira as novidades: ${SITE()}`;
@@ -132,6 +218,7 @@
   window.APFiadoCore = {
     CFG_ID, cfg, split, cfgRow, setCfgRow: r => { CFG_ROW = r; }, needsMigration,
     iso, today, addDays, diffDays, fmtDate, r2, tail, first, fmtPhone, wa, short,
-    calc, queue, chargeMsg, statementMsg, thanksMsg, parseMoney
+    calc, queue, chargeMsg, statementMsg, thanksMsg, parseMoney,
+    pixKey, pixCode, pixMsg, cardUrl, ensureCardLink, reconcile
   };
 })();
