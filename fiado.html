@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Fiado | Alex Premium 018</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#07090F">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fiado AP018">
+  <link rel="manifest" href="fiado.webmanifest">
+  <link rel="icon" href="favicon.png?v=3" type="image/png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    :root { --bg: #07090F; --card: #10141F; --line: #1E2433; --txt: #F1F5F9; --mut: #94A3B8; --gold: #D4AF37; --teal: #2DD4BF; --wa: #25D366; --red: #F87171; --amber: #FBBF24; --ok: #4ADE80; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.45 Inter, system-ui, sans-serif; }
+    body { min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    a { color: inherit; }
+    .hidden { display: none !important; }
+    .wrap { max-width: 560px; margin: 0 auto; padding: 14px 16px 110px; }
+    header { position: sticky; top: 0; z-index: 20; background: rgba(7, 9, 15, .92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; }
+    header .in { max-width: 560px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+    header img { height: 36px; width: 36px; border-radius: 10px; object-fit: cover; }
+    header .t { flex: 1; min-width: 0; }
+    header .t b { display: block; font-family: 'Space Grotesk', sans-serif; font-size: 17px; }
+    header .t small { display: block; color: var(--mut); font-size: 12px; }
+    .icon-btn { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); display: grid; place-items: center; font-size: 18px; cursor: pointer; }
+    h1, h2, h3 { font-family: 'Space Grotesk', sans-serif; margin: 0; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+    .stack > * + * { margin-top: 12px; }
+    .muted { color: var(--mut); } .small { font-size: 13px; } .tiny { font-size: 12px; }
+    .row { display: flex; align-items: center; gap: 10px; } .between { justify-content: space-between; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--line); background: #161B28; font-weight: 700; cursor: pointer; text-decoration: none; }
+    .btn:disabled { opacity: .55; }
+    .btn-gold { background: linear-gradient(135deg, #E8C766, var(--gold)); color: #0B0E16; border: 0; }
+    .btn-wa { background: var(--wa); color: #052E16; border: 0; }
+    .btn-big { min-height: 60px; font-size: 17px; border-radius: 16px; }
+    .w100 { width: 100%; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--mut); margin-bottom: 6px; }
+    .field { width: 100%; min-height: 50px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: #0B0F19; outline: none; }
+    .field:focus { border-color: var(--gold); }
+    .err { color: var(--red); font-size: 13px; min-height: 18px; }
+    .kpi b { display: block; font-family: 'Space Grotesk', sans-serif; font-size: 20px; }
+    .kpi span { font-size: 12px; color: var(--mut); }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid var(--line); white-space: nowrap; }
+    .p-late { color: #FECACA; border-color: #7F1D1D; background: #3B1414; }
+    .p-soon { color: #FDE68A; border-color: #78350F; background: #2A1E05; }
+    .p-ok { color: #BAE6FD; border-color: #075985; background: #082F49; }
+    .p-paid { color: #BBF7D0; border-color: #166534; background: #052E16; }
+    .seg { display: flex; gap: 6px; overflow-x: auto; }
+    .seg button { flex: 0 0 auto; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-weight: 600; font-size: 13px; cursor: pointer; }
+    .seg button.on { background: var(--gold); color: #0B0E16; border-color: var(--gold); }
+    .cli { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); cursor: pointer; width: 100%; text-align: left; }
+    .cli + .cli { margin-top: 8px; }
+    .cli .n { flex: 1; min-width: 0; }
+    .cli .n b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cli .v { text-align: right; font-weight: 800; font-family: 'Space Grotesk', sans-serif; font-size: 17px; }
+    .late-border { border-color: #7F1D1D; }
+    .fab { position: fixed; right: max(16px, calc(50vw - 264px)); bottom: calc(18px + env(safe-area-inset-bottom)); width: 60px; height: 60px; border-radius: 20px; border: 0; background: linear-gradient(135deg, #E8C766, var(--gold)); color: #0B0E16; font-size: 30px; font-weight: 800; box-shadow: 0 10px 30px rgba(212, 175, 55, .35); cursor: pointer; z-index: 30; }
+    .sheet-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); z-index: 40; }
+    .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 92dvh; overflow-y: auto; background: #0D111B; border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); z-index: 41; animation: up .22s ease; }
+    .sheet .in { max-width: 560px; margin: 0 auto; }
+    @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .ent { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+    .ent .d { flex: 1; min-width: 0; }
+    .msg { white-space: pre-wrap; background: #0B0F19; border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-size: 13px; max-height: 260px; overflow-y: auto; }
+    .prog { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+    .prog i { display: block; height: 100%; background: var(--wa); transition: width .3s; }
+    #toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #F1F5F9; color: #0B0E16; padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; max-width: 90vw; text-align: center; }
+    #toast.on { opacity: 1; }
+    .chk { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--txt); font-weight: 500; }
+    .chk input { width: 20px; height: 20px; accent-color: var(--gold); }
+  </style>
+</head>
+<body>
+  <!-- Login -->
+  <section id="loginView" class="hidden" style="min-height:100dvh;display:grid;place-items:center;padding:24px">
+    <form id="loginForm" class="card stack" style="width:100%;max-width:380px" novalidate>
+      <div style="text-align:center"><img src="brand/logo-original.png" alt="Alex Premium 018" style="width:120px;height:120px;border-radius:24px;object-fit:cover"></div>
+      <h1 style="text-align:center;font-size:22px">📒 Fiado</h1>
+      <p class="muted small" style="text-align:center;margin:0">Controle e cobrança dos clientes que compram fiado.</p>
+      <div><label for="lPass">Senha do painel</label><input id="lPass" type="password" class="field" autocomplete="current-password"></div>
+      <label class="chk"><input type="checkbox" id="lKeep" checked> Manter conectado neste celular</label>
+      <p class="err" id="lErr"></p>
+      <button class="btn btn-gold w100" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- App -->
+  <section id="appView" class="hidden">
+    <header><div class="in">
+      <img src="logo-mark.png" alt="">
+      <div class="t"><b>Fiado</b><small id="hSub">Alex Premium 018</small></div>
+      <button class="icon-btn" id="btnReload" aria-label="Atualizar">⟳</button>
+      <button class="icon-btn" id="btnMenu" aria-label="Menu">⋯</button>
+    </div></header>
+    <main class="wrap stack" id="main"></main>
+    <button class="fab" id="fab" aria-label="Novo cliente">+</button>
+  </section>
+
+  <div id="sheetBg" class="sheet-bg hidden"></div>
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="db.js?v=19"></script>
+  <script src="fiado-core.js?v=1"></script>
+  <script src="fiado-app.js?v=1"></script>
+</body>
+</html>

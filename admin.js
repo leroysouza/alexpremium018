@@ -973,6 +973,5 @@
 
   window.APAdmin = { state: S, refresh, toast, handleError, saveProductSafe, imgTag, openOrder };
   bind();
-  if (DB.isAuthed()) start();
-  else $('#loginPass').focus();
+  DB.ensureSession().then(ok => { if (ok) start(); else $('#loginPass').focus(); });
 })();
