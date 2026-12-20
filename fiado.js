@@ -38,7 +38,8 @@ revoke all on ap018_fiado from anon;`;
   const tail = p => U.digits(p).slice(-11);
   const first = n => String(n || '').trim().split(/\s+/)[0] || '';
   const fmtPhone = p => { const d = tail(p); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : (d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : p || ''); };
-  const wa = (phone, text) => `https://wa.me/${U.waPhone(phone)}?text=${encodeURIComponent(text)}`;
+  // api.whatsapp.com direto: o atalho wa.me estraga emojis (vira �) no redirecionamento do WhatsApp Web
+  const wa = (phone, text) => `https://api.whatsapp.com/send/?phone=${U.waPhone(phone)}&text=${encodeURIComponent(text)}`;
   const list = () => S().fiado || [];
   const byId = id => list().find(c => c.id === id);
 
@@ -132,20 +133,38 @@ revoke all on ap018_fiado from anon;`;
   };
 
   /* ---------- mensagens ---------- */
-  function chargeMsg(c, k) {
+  // Formatação do WhatsApp: *negrito*, _itálico_, ```monoespaçado``` e "> " citação. Cores só com emojis.
+  const SITE = () => new URL('./', location.href).href.replace(/admin\.html.*$/, '');
+  const HEAD = () => `✨ *${CONFIG.STORE_NAME.toUpperCase()}* ✨\n━━━━━━━━━━━━━━━`;
+  const short = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '';
+  const payBlock = () => {
     const { pix } = cfg();
-    const lines = k.open.map(b => `• ${fmtDate(b.date)} ${b.desc || 'Compra'}: ${U.money(b.left)}${b.due ? ` (venc. ${fmtDate(b.due)})` : ''}`).join('\n');
-    const head = k.status === 'late'
-      ? `Oi ${first(c.name)}, tudo bem? Aqui é da ${CONFIG.STORE_NAME}. Passando pra lembrar que tem um valor em aberto na sua conta que venceu em ${fmtDate(k.oldest)}.`
-      : `Oi ${first(c.name)}, tudo bem? Aqui é da ${CONFIG.STORE_NAME} 😊 Só um lembrete da sua conta com a gente${k.nextDue ? `, com vencimento em ${fmtDate(k.nextDue)}` : ''}.`;
-    return `${head}\n\n${lines}\n\n*Total em aberto: ${U.money(k.balance)}*${k.status === 'late' && k.overdueVal < k.balance ? `\n(vencido: ${U.money(k.overdueVal)})` : ''}\n\n${pix ? `Pode pagar no Pix: *${pix}*\nDepois me manda o comprovante por aqui, por favor. ` : 'Me avisa como prefere pagar (Pix, dinheiro ou cartão). '}Qualquer dúvida é só chamar. Obrigado! 🙏`;
+    return pix
+      ? `💠 *Pague no Pix:*\n\`\`\`${pix}\`\`\`\n📲 Depois manda o comprovante aqui, por favor!`
+      : `💳 Me avisa como prefere pagar: *Pix*, *dinheiro* ou *cartão*.`;
+  };
+  function chargeMsg(c, k) {
+    const t = today();
+    const items = k.open.map(b => {
+      const late = b.due && b.due < t, d = b.due ? diffDays(b.due, t) : null;
+      const dot = late ? '🔴' : d !== null && d <= 3 ? '🟡' : '🟢';
+      const when = !b.due ? '' : late ? `venceu ${short(b.due)}` : d === 0 ? 'vence hoje' : d === 1 ? 'vence amanhã' : `vence ${short(b.due)}`;
+      return `${dot} ${short(b.date)} · ${b.desc || 'Compra'}\n      *${U.money(b.left)}*${when ? ` · _${when}_` : ''}`;
+    }).join('\n');
+    const intro = k.status === 'late'
+      ? `Passando pra lembrar que sua conta tem um valor *vencido desde ${fmtDate(k.oldest)}* 🔴`
+      : `Passando pra lembrar do vencimento da sua conta${k.nextDue ? ` em *${fmtDate(k.nextDue)}*` : ''} 🗓️`;
+    return `${HEAD()}\n\nOi, *${first(c.name)}*! Tudo bem? 😊\n${intro}\n\n🛍️ *Suas compras em aberto*\n${items}\n\n> 💰 *Total em aberto: ${U.money(k.balance)}*${k.status === 'late' && k.overdueVal < k.balance - 0.004 ? `\n> 🔴 Vencido: ${U.money(k.overdueVal)}` : ''}\n\n${payBlock()}\n\nQualquer dúvida é só chamar 💛\n🛒 Novidades: ${SITE()}`;
   }
   function statementMsg(c, k) {
-    const rows = k.ents.slice(-15).map(e => `${fmtDate(e.date)} ${e.type === 'buy' ? '🛍️' : '✅'} ${e.type === 'buy' ? (e.desc || 'Compra') : `Pagamento${e.method ? ' ' + e.method : ''}`}: ${e.type === 'buy' ? '' : '-'}${U.money(e.amount)}`).join('\n');
-    return `Oi ${first(c.name)}! Segue o extrato da sua conta na ${CONFIG.STORE_NAME}:\n\n${rows}\n\nCompras: ${U.money(k.bought)}\nPagamentos: ${U.money(k.paid)}\n*Saldo: ${k.balance > 0 ? U.money(k.balance) + ' em aberto' : k.balance < 0 ? U.money(-k.balance) + ' de crédito' : 'quitado ✅'}*`;
+    const rows = k.ents.slice(-15).map(e => e.type === 'buy'
+      ? `🛍️ ${short(e.date)} · ${e.desc || 'Compra'}  *${U.money(e.amount)}*`
+      : `✅ ${short(e.date)} · Pagamento${e.method ? ' ' + e.method : ''}  *−${U.money(e.amount)}*`).join('\n');
+    const bal = k.balance > 0.004 ? `💰 *Saldo em aberto: ${U.money(k.balance)}*` : k.balance < -0.004 ? `💚 *Crédito: ${U.money(-k.balance)}*` : '💚 *Conta quitada* ✅';
+    return `${HEAD()}\n\nOi, *${first(c.name)}*! 😊 Segue o extrato da sua conta:\n\n📋 *Extrato*\n${rows}\n\n> 🛍️ Compras: ${U.money(k.bought)}\n> ✅ Pagamentos: ${U.money(k.paid)}\n> ${bal}${k.balance > 0.004 ? `\n\n${payBlock()}` : ''}\n\n🛒 ${SITE()}`;
   }
   function thanksMsg(c, amount, k) {
-    return `Oi ${first(c.name)}! Recebemos seu pagamento de ${U.money(amount)}, obrigado! 🙏 ${k.balance > 0.004 ? `Seu saldo em aberto agora é ${U.money(k.balance)}.` : 'Sua conta está quitada ✅'} — ${CONFIG.STORE_NAME}`;
+    return `${HEAD()}\n\n✅ *Pagamento recebido!*\nOi, *${first(c.name)}*! Recebemos *${U.money(amount)}*. Muito obrigado! 💛\n\n${k.balance > 0.004 ? `> 💰 Saldo em aberto agora: *${U.money(k.balance)}*` : '> 💚 *Sua conta está quitada!* ✅'}\n\n🛒 Confira as novidades: ${SITE()}`;
   }
 
   /* ---------- persistência ---------- */
